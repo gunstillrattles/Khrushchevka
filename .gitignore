@@ -1,0 +1,13 @@
+# Плейс-файлы: сцена хранится в Roblox (placeId 86654111379207), не в Git
+*.rbxl
+*.rbxlx
+
+# Lock-файлы Roblox Studio
+*.rbxl.lock
+*.rbxlx.lock
+
+# Генерирует Rojo (rojo sourcemap)
+sourcemap.json
+
+# Личные настройки Claude Code (разрешения этого компьютера)
+.claude/settings.local.json
