@@ -50,7 +50,7 @@ local function setOpen(gate: Model, state: GateState, open: boolean, sign: numbe
 	state.Tween = tween
 	tween:Play()
 	gate:SetAttribute("Open", open)
-	state.Prompt.ActionText = if open then "Закрыть" else "Открыть"
+	state.Prompt.ActionText = if open then "Close" else "Open"
 end
 
 local function setupGate(gate: Instance)
@@ -78,8 +78,8 @@ local function setupGate(gate: Instance)
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "GatePrompt"
-	prompt.ObjectText = "Калитка"
-	prompt.ActionText = "Открыть"
+	prompt.ObjectText = "Gate"
+	prompt.ActionText = "Open"
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 8

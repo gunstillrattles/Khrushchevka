@@ -32,11 +32,11 @@ local COLOR_NO_MONEY = Color3.fromRGB(255, 110, 110)
 local COLOR_MAX = Color3.fromRGB(255, 210, 80)
 local COLOR_FREE = Color3.fromRGB(200, 200, 200)
 
--- 12345678 → "12 345 678"
+-- 12345678 → "12,345,678"
 local function formatMoney(n: number): string
 	local s = tostring(math.floor(n))
-	local formatted = s:reverse():gsub("(%d%d%d)", "%1 "):reverse()
-	return (formatted:gsub("^%s+", ""))
+	local formatted = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (formatted:gsub("^,", ""))
 end
 
 local function makeButton(part: BasePart, id: string): Button
@@ -65,7 +65,7 @@ local function makeButton(part: BasePart, id: string): Button
 	gui.Parent = part
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Купить"
+	prompt.ActionText = "Buy"
 	prompt.ObjectText = upgrade.Name
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = Config.Tech.ButtonDistance
@@ -81,7 +81,7 @@ function UpgradeService.Refresh(plot: Model)
 	for _, b in buttonsOf[plot] or {} do
 		local u = Config.Upgrades[b.Id]
 		if not owner then
-			b.Label.Text = u.Name .. "\nучасток свободен"
+			b.Label.Text = u.Name .. "\nunclaimed plot"
 			b.Label.TextColor3 = COLOR_FREE
 			b.Prompt.Enabled = false
 			continue
@@ -89,12 +89,12 @@ function UpgradeService.Refresh(plot: Model)
 
 		local level = PlayerData.GetLevel(owner, b.Id)
 		if level >= u.MaxLevel then
-			b.Label.Text = string.format("%s\nур. %d/%d · МАКС", u.Name, level, u.MaxLevel)
+			b.Label.Text = string.format("%s\nlvl %d/%d · MAX", u.Name, level, u.MaxLevel)
 			b.Label.TextColor3 = COLOR_MAX
 			b.Prompt.Enabled = false
 		else
 			local cost = Config.Cost(b.Id, level + 1, PlayerData.GetRebirths(owner))
-			b.Label.Text = string.format("%s\nур. %d/%d · $%s", u.Name, level, u.MaxLevel, formatMoney(cost))
+			b.Label.Text = string.format("%s\nlvl %d/%d · $%s", u.Name, level, u.MaxLevel, formatMoney(cost))
 			b.Label.TextColor3 = if PlayerData.GetMoney(owner) >= cost then COLOR_OK else COLOR_NO_MONEY
 			b.Prompt.Enabled = true
 		end

@@ -57,7 +57,7 @@ local function refresh(s: CarState)
 	if pile and pile:IsA("BasePart") then
 		pile.Transparency = if s.Cargo > 0 then 0 else 1
 	end
-	s.Label.Text = string.format("%s\nбагажник %d / %d", tier.Name, math.floor(s.Cargo), tier.Capacity)
+	s.Label.Text = string.format("%s\ncargo %d / %d", tier.Name, math.floor(s.Cargo), tier.Capacity)
 	s.Label.TextColor3 = if s.Cargo >= tier.Capacity then Color3.fromRGB(255, 200, 80) else Color3.fromRGB(255, 255, 255)
 end
 
@@ -164,8 +164,8 @@ function CarService.Spawn(plot: Model, owner: Player)
 		-- Сиденье закрыто крышей и кабиной, «налететь» на него нельзя: садимся по подсказке
 		local sitPrompt = Instance.new("ProximityPrompt")
 		sitPrompt.Name = "SitPrompt"
-		sitPrompt.ActionText = "Сесть за руль"
-		sitPrompt.ObjectText = "Машина " .. owner.Name
+		sitPrompt.ActionText = "Drive"
+		sitPrompt.ObjectText = owner.Name .. "'s car"
 		sitPrompt.KeyboardKeyCode = Enum.KeyCode.F -- не путать с E у бункера
 		sitPrompt.MaxActivationDistance = 10
 		sitPrompt.RequiresLineOfSight = false
@@ -309,13 +309,13 @@ local function updateLoadPrompt(plot: Model, s: CarState)
 	local capacity = Config.CarTier(PlayerData.GetLevel(s.Owner, "car")).Capacity
 	local text
 	if not CarService.IsInZone(s.Model:GetPivot().Position, zone, Config.Car.LoadZoneMargin) then
-		text = "Подгони машину на жёлтую площадку"
+		text = "Park the car on the yellow pad"
 	elseif BunkerService.Get(plot) < 1 then
-		text = "Бункер пуст"
+		text = "Bunker is empty"
 	elseif s.Cargo >= capacity then
-		text = "Багажник полон — вези на кучу"
+		text = "Cargo full — drive to the heap"
 	else
-		text = "Загрузить в машину"
+		text = "Load into car"
 	end
 	if prompt.ActionText ~= text then
 		prompt.ActionText = text
@@ -353,8 +353,8 @@ function CarService.Init()
 		if bunker and bunker:IsA("BasePart") then
 			local prompt = Instance.new("ProximityPrompt")
 			prompt.Name = "LoadPrompt"
-			prompt.ActionText = "Загрузить в машину"
-			prompt.ObjectText = "Бункер излишков"
+			prompt.ActionText = "Load into car"
+			prompt.ObjectText = "Overflow Bunker"
 			prompt.HoldDuration = Config.LoadTime(0)
 			prompt.MaxActivationDistance = 14
 			prompt.RequiresLineOfSight = false
@@ -369,8 +369,8 @@ function CarService.Init()
 		if spawn then
 			local prompt = Instance.new("ProximityPrompt")
 			prompt.Name = "RecallPrompt"
-			prompt.ActionText = "Вызвать машину"
-			prompt.ObjectText = "Гараж"
+			prompt.ActionText = "Call car"
+			prompt.ObjectText = "Garage"
 			prompt.HoldDuration = 1
 			prompt.MaxActivationDistance = 10
 			prompt.RequiresLineOfSight = false
