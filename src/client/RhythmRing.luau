@@ -94,7 +94,7 @@ local function attachToVein(vein: BasePart)
 	label.Font = Enum.Font.GothamBlack
 	label.TextColor3 = Color3.fromRGB(255, 255, 255)
 	label.TextStrokeTransparency = 0.3
-	label.Text = "Бей в такт!"
+	label.Text = "Hit the beat!"
 	label.Parent = gui
 
 	gui.Parent = player:WaitForChild("PlayerGui")
@@ -141,7 +141,7 @@ end
 local function comboText(): string
 	local combo = player:GetAttribute("Combo")
 	if typeof(combo) ~= "number" or combo <= 1 then
-		return if anchor then "×1" else "Бей в такт!"
+		return if anchor then "×1" else "Hit the beat!"
 	end
 	return string.format("×%.1f", combo)
 end

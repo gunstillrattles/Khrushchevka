@@ -28,10 +28,10 @@ local function refresh(plot: Model)
 	end
 	if s > 0 then
 		local total = math.ceil(s)
-		label.Text = string.format("РАЗГОН ×%d\n%d:%02d", Config.Formula.OverdriveMult, total // 60, total % 60)
+		label.Text = string.format("OVERDRIVE ×%d\n%d:%02d", Config.Formula.OverdriveMult, total // 60, total % 60)
 		label.TextColor3 = Color3.fromRGB(120, 255, 140)
 	else
-		label.Text = "РАЗГОН\nкрути рычаг!"
+		label.Text = "OVERDRIVE\ncrank the lever!"
 		label.TextColor3 = Color3.fromRGB(255, 200, 80)
 	end
 end

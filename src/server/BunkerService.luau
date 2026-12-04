@@ -25,7 +25,7 @@ local function refresh(plot: Model)
 	plot:SetAttribute("BunkerOre", amount)
 	local label = labels[plot]
 	if label then
-		label.Text = string.format("Бункер излишков\n%d / %d", amount, cap)
+		label.Text = string.format("Overflow Bunker\n%d / %d", amount, cap)
 		label.TextColor3 = if cap > 0 and amount >= cap then Color3.fromRGB(255, 110, 110) else Color3.fromRGB(255, 255, 255)
 	end
 end

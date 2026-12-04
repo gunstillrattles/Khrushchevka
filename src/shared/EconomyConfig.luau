@@ -3,7 +3,7 @@
 -- Ребаланс после плейтеста = правка этого файла. В скриптах цены не хардкодим.
 
 export type Upgrade = {
-	Name: string, -- подпись на кнопке
+	Name: string, -- подпись на кнопке (на английском: весь UI игры на английском)
 	BaseCost: number,
 	Growth: number,
 	MaxLevel: number,
@@ -17,20 +17,20 @@ Config.MaxPartsPerSecond = 4 -- не больше 4 новых деталей р
 
 -- Раздел 6: апгрейды производства
 Config.Upgrades = {
-	belt = { Name = "Привод ленты", BaseCost = 30, Growth = 1.70, MaxLevel = 8 },
-	pick = { Name = "Кирка шахтёра", BaseCost = 10, Growth = 1.65, MaxLevel = 8 },
-	metro = { Name = "Ритм-метроном", BaseCost = 90, Growth = 1.80, MaxLevel = 5 },
-	crew = { Name = "Бригада шахтёров", BaseCost = 110, Growth = 1.55, MaxLevel = 10 },
-	hammer = { Name = "Отбойные молотки", BaseCost = 700, Growth = 1.85, MaxLevel = 6 },
-	drill = { Name = "Буровая установка", BaseCost = 2250, Growth = 1.90, MaxLevel = 5 },
-	flywheel = { Name = "Маховик генератора", BaseCost = 200, Growth = 1.80, MaxLevel = 5 },
-	width = { Name = "Борта и ширина ленты", BaseCost = 225, Growth = 1.75, MaxLevel = 6 },
-	wash = { Name = "Мойка и сортировка", BaseCost = 900, Growth = 1.85, MaxLevel = 5 },
-	hopper = { Name = "Приёмный бункер", BaseCost = 1900, Growth = 1.95, MaxLevel = 4 },
-	bunker = { Name = "Бункер излишков", BaseCost = 300, Growth = 1.80, MaxLevel = 5 },
-	car = { Name = "Транспорт (авто)", BaseCost = 700, Growth = 2.30, MaxLevel = 5 },
-	engine = { Name = "Форсированный движок", BaseCost = 500, Growth = 1.85, MaxLevel = 5 },
-	loader = { Name = "Автопогрузчик двора", BaseCost = 1900, Growth = 2.20, MaxLevel = 3 },
+	belt = { Name = "Belt Drive", BaseCost = 30, Growth = 1.70, MaxLevel = 8 },
+	pick = { Name = "Miner's Pickaxe", BaseCost = 10, Growth = 1.65, MaxLevel = 8 },
+	metro = { Name = "Rhythm Metronome", BaseCost = 90, Growth = 1.80, MaxLevel = 5 },
+	crew = { Name = "Mining Crew", BaseCost = 110, Growth = 1.55, MaxLevel = 10 },
+	hammer = { Name = "Jackhammers", BaseCost = 700, Growth = 1.85, MaxLevel = 6 },
+	drill = { Name = "Drilling Rig", BaseCost = 2250, Growth = 1.90, MaxLevel = 5 },
+	flywheel = { Name = "Generator Flywheel", BaseCost = 200, Growth = 1.80, MaxLevel = 5 },
+	width = { Name = "Wider Belt", BaseCost = 225, Growth = 1.75, MaxLevel = 6 },
+	wash = { Name = "Coal Processing", BaseCost = 900, Growth = 1.85, MaxLevel = 5 },
+	hopper = { Name = "Receiving Hopper", BaseCost = 1900, Growth = 1.95, MaxLevel = 4 },
+	bunker = { Name = "Overflow Bunker", BaseCost = 300, Growth = 1.80, MaxLevel = 5 },
+	car = { Name = "Transport", BaseCost = 700, Growth = 2.30, MaxLevel = 5 },
+	engine = { Name = "Tuned Engine", BaseCost = 500, Growth = 1.85, MaxLevel = 5 },
+	loader = { Name = "Yard Loader", BaseCost = 1900, Growth = 2.20, MaxLevel = 3 },
 } :: { [string]: Upgrade }
 
 -- Уровни на старте круга. Лента построена сразу (Привод = 1),
@@ -41,7 +41,11 @@ Config.StartLevels = {
 
 -- Раздел 3: Хрущёвка, фиксированные цены этапов при R = 0 (пока не используется)
 Config.House = {
-	Defense = { 40, 150, 510, 1500, 4750, 13000, 32000 }, -- 3.1, итого $51 950
+	-- 3.1 разделён на две линейки (решение от 2026-12-04), итого те же $51 950:
+	-- Забор: дерево → металл (прутья режут ножницами) → бетон (только взлом калитки) → лазеры
+	Fence = { 40, 510, 4750, 32000 }, -- итого $37 300
+	-- Охрана: ворота с амбарным замком → сторожевой пёс → бабка-консьерж
+	Guard = { 150, 1500, 13000 }, -- итого $14 650
 	Cosmetic = { 25, 120, 370, 1100, 3200, 8800, 23000, 42500 }, -- 3.2, итого $79 115
 } :: { [string]: { number } }
 
@@ -50,12 +54,12 @@ Config.BunkerCapacityByLevel = { 30, 60, 120, 200, 350, 600 }
 
 -- Раздел 2.3: машины по уровню «Транспорт» 0..5
 Config.CarTiers = {
-	{ Name = "ЗАЗ", Capacity = 20, Color = Color3.fromRGB(170, 60, 50) },
-	{ Name = "ВАЗ-2104", Capacity = 40, Color = Color3.fromRGB(220, 215, 200) },
-	{ Name = "Газель", Capacity = 80, Color = Color3.fromRGB(240, 240, 240) },
-	{ Name = "ЗИЛ", Capacity = 150, Color = Color3.fromRGB(70, 110, 60) },
-	{ Name = "КАМАЗ", Capacity = 300, Color = Color3.fromRGB(230, 140, 30) },
-	{ Name = "БелАЗ", Capacity = 600, Color = Color3.fromRGB(240, 200, 40) },
+	{ Name = "ZAZ", Capacity = 20, Color = Color3.fromRGB(170, 60, 50) },
+	{ Name = "VAZ-2104", Capacity = 40, Color = Color3.fromRGB(220, 215, 200) },
+	{ Name = "GAZelle", Capacity = 80, Color = Color3.fromRGB(240, 240, 240) },
+	{ Name = "ZIL", Capacity = 150, Color = Color3.fromRGB(70, 110, 60) },
+	{ Name = "KAMAZ", Capacity = 300, Color = Color3.fromRGB(230, 140, 30) },
+	{ Name = "BelAZ", Capacity = 600, Color = Color3.fromRGB(240, 200, 40) },
 }
 
 -- Раздел 2.3: время погрузки из бункера в багажник по уровню «Автопогрузчик» 0..3, секунд
@@ -127,7 +131,7 @@ function Config.Cost(id: string, nextLevel: number, rebirths: number): number
 	return math.floor(u.BaseCost * u.Growth ^ (nextLevel - 1)) * Config.RebirthMult ^ rebirths
 end
 
--- Цена этапа Хрущёвки (kind = "Defense" | "Cosmetic")
+-- Цена этапа Хрущёвки (kind = "Fence" | "Guard" | "Cosmetic")
 function Config.HouseCost(kind: string, level: number, rebirths: number): number
 	return Config.House[kind][level] * Config.RebirthMult ^ rebirths
 end
