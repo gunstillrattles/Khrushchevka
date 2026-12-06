@@ -102,10 +102,10 @@ StationN (Model, PrimaryPart = Root)
 -- Станции обогащения на ленте: N-я станция появляется на N-м уровне wash
 Config.Stations = {
 	{ Name = "Jaw Crusher",      OreName = "Crushed Coal", Color = Color3.fromRGB(70, 68, 66), Material = Enum.Material.Slate,         Scale = 0.85 },
-	{ Name = "Vibrating Screen", OreName = "Sorted Coal",  Color = Color3.fromRGB(45, 44, 44), Material = Enum.Material.Slate,         Scale = 1 },
-	{ Name = "Coal Washer",      OreName = "Washed Coal",  Color = Color3.fromRGB(25, 25, 28), Material = Enum.Material.Glass,         Scale = 1 },
-	{ Name = "Rotary Dryer",     OreName = "Concentrate",  Color = Color3.fromRGB(22, 22, 24), Material = Enum.Material.Basalt,        Scale = 1 },
-	{ Name = "Briquette Press",  OreName = "Briquette",    Color = Color3.fromRGB(18, 18, 20), Material = Enum.Material.SmoothPlastic, Scale = 0.9 },
+	{ Name = "Vibrating Screen", OreName = "Sorted Coal",  Color = Color3.fromRGB(45, 44, 44), Material = Enum.Material.Slate,         Scale = 0.85 },
+	{ Name = "Coal Washer",      OreName = "Washed Coal",  Color = Color3.fromRGB(25, 25, 28), Material = Enum.Material.Glass,         Scale = 0.85 },
+	{ Name = "Rotary Dryer",     OreName = "Concentrate",  Color = Color3.fromRGB(22, 22, 24), Material = Enum.Material.Basalt,        Scale = 0.85 },
+	{ Name = "Briquette Press",  OreName = "Briquette",    Color = Color3.fromRGB(18, 18, 20), Material = Enum.Material.SmoothPlastic, Scale = 0.8 },
 }
 Config.RawOre = { OreName = "Raw Coal", Color = Color3.fromRGB(105, 102, 98), Material = Enum.Material.Slate }
 ```
@@ -152,6 +152,9 @@ lvl 1/5 · $1,665
 - RemoteEvent не нужен: всё видно по атрибутам.
 
 ### Порядок работы
+
+Состояние на 2026-12-04: A1–A4 и A6 сделаны и проверены в одиночном playtest; A5 (модели) — за билдером.
+`Scale` в `Config.Stations` — размер относительно сырой пачки (0.85 после дробилки, 0.8 у брикета).
 
 | Шаг | Кто | Что | Готово, когда |
 |---|---|---|---|
