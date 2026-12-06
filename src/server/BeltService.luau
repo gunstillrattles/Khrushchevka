@@ -56,23 +56,43 @@ local function spawnPack(plot: Model, owner: Player, ore: number)
 		return
 	end
 
-	local value = ore * Config.BeltOreValue(PlayerData.GetRebirths(owner), PlayerData.GetLevel(owner, "wash"))
+	-- Сырая руда: надбавку за обогащение дают станции на ленте (StationService)
+	local baseValue = ore * Config.OreValue(PlayerData.GetRebirths(owner))
 
 	local p = Instance.new("Part")
 	p.Name = "OrePack"
 	-- Пачка побольше выглядит чуть крупнее, но влезает между бортиками
-	local scale = math.min(1 + 0.12 * (ore - 1), 2.2)
-	p.Size = Vector3.new(1.4, 1.4, 1.4) * scale
-	p.Color = Color3.fromRGB(32, 32, 35)
-	p.Material = Enum.Material.Slate
+	local baseSize = 1.4 * math.min(1 + 0.12 * (ore - 1), 2.2)
+	p.Size = Vector3.one * baseSize
+	p.Color = Config.RawOre.Color
+	p.Material = Config.RawOre.Material
 	p.CollisionGroup = Collision.ORE
 	p.CFrame = spawnPart.CFrame
 	p:SetAttribute("Ore", ore)
-	p:SetAttribute("Value", value)
+	p:SetAttribute("BaseValue", baseValue)
+	p:SetAttribute("BaseSize", baseSize)
+	p:SetAttribute("Stage", 0)
+	p:SetAttribute("Value", baseValue)
 	p:SetAttribute("PlotId", plot.Name)
 	p.Parent = oreFolder
 	p:SetNetworkOwner(nil)
 	Debris:AddItem(p, Config.Tech.OreLifetime)
+end
+
+-- Пачка прошла станцию обогащения: новая стадия, цена и вид.
+-- Проверки (чья пачка, по порядку ли станция) делает StationService.
+function BeltService.ApplyStage(pack: BasePart, stage: number)
+	local st = Config.Stations[stage]
+	local baseValue = pack:GetAttribute("BaseValue")
+	local baseSize = pack:GetAttribute("BaseSize")
+	if not st or typeof(baseValue) ~= "number" or typeof(baseSize) ~= "number" then
+		return
+	end
+	pack:SetAttribute("Stage", stage)
+	pack:SetAttribute("Value", Config.PackValue(baseValue, stage))
+	pack.Color = st.Color
+	pack.Material = st.Material
+	pack.Size = Vector3.one * baseSize * st.Scale
 end
 
 -- Добавить руду в очередь участка. Всё, что не помещается в очередь

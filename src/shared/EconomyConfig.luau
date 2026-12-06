@@ -7,6 +7,16 @@ export type Upgrade = {
 	BaseCost: number,
 	Growth: number,
 	MaxLevel: number,
+	LevelNames: { string }?, -- имя того, что даёт каждый уровень (кнопка показывает следующий)
+}
+
+-- Стадия руды на ленте: вид пачки после станции обогащения
+export type OreStage = {
+	Name: string, -- станция (для таблички и кнопки), у сырой руды пусто
+	OreName: string,
+	Color: Color3,
+	Material: Enum.Material,
+	Scale: number, -- размер пачки относительно сырой руды
 }
 
 local Config = {}
@@ -38,6 +48,30 @@ Config.Upgrades = {
 Config.StartLevels = {
 	belt = 1,
 } :: { [string]: number }
+
+-- Станции обогащения на ленте (апгрейд wash, план 3B блок A): N-я станция стоит на N-м уровне.
+-- Пачка проезжает их по порядку; каждая пройденная станция — +WashPerLevel к цене пачки.
+Config.RawOre = {
+	Name = "",
+	OreName = "Raw Coal",
+	Color = Color3.fromRGB(105, 102, 98),
+	Material = Enum.Material.Slate,
+	Scale = 1,
+} :: OreStage
+
+Config.Stations = {
+	{ Name = "Jaw Crusher", OreName = "Crushed Coal", Color = Color3.fromRGB(70, 68, 66), Material = Enum.Material.Slate, Scale = 0.85 },
+	{ Name = "Vibrating Screen", OreName = "Sorted Coal", Color = Color3.fromRGB(45, 44, 44), Material = Enum.Material.Slate, Scale = 0.85 },
+	{ Name = "Coal Washer", OreName = "Washed Coal", Color = Color3.fromRGB(25, 25, 28), Material = Enum.Material.Glass, Scale = 0.85 },
+	{ Name = "Rotary Dryer", OreName = "Concentrate", Color = Color3.fromRGB(22, 22, 24), Material = Enum.Material.Basalt, Scale = 0.85 },
+	{ Name = "Briquette Press", OreName = "Briquette", Color = Color3.fromRGB(18, 18, 20), Material = Enum.Material.SmoothPlastic, Scale = 0.8 },
+} :: { OreStage }
+
+assert(#Config.Stations == Config.Upgrades.wash.MaxLevel, "Станций должно быть столько же, сколько уровней wash")
+Config.Upgrades.wash.LevelNames = {}
+for i, st in Config.Stations do
+	(Config.Upgrades.wash.LevelNames :: { string })[i] = st.Name
+end
 
 -- Раздел 3: Хрущёвка, фиксированные цены этапов при R = 0 (пока не используется)
 Config.House = {
@@ -87,7 +121,7 @@ Config.Formula = {
 	BeltPerLevel = 0.3, -- Привод: +30% за уровень после первого
 	WidthPerLevel = 0.25, -- Борта: +25% за уровень
 	OverdriveMult = 2, -- разгон удваивает пропускную способность и скорость ленты
-	WashPerLevel = 0.15, -- Мойка: +15% к цене руды с ленты за уровень
+	WashPerLevel = 0.15, -- Обогащение: +15% к цене пачки за каждую пройденную станцию
 	HopperPerLevel = 0.05, -- Приёмный бункер: +5% шанс двойной оплаты куска за уровень
 }
 
@@ -141,9 +175,9 @@ function Config.OreValue(rebirths: number): number
 	return Config.OrePrice * Config.RebirthMult ^ rebirths
 end
 
--- Стоимость 1 руды, сданной через ленту (с Мойкой)
-function Config.BeltOreValue(rebirths: number, washLevel: number): number
-	return Config.OreValue(rebirths) * (1 + Config.Formula.WashPerLevel * washLevel)
+-- Цена пачки на ленте после stage пройденных станций обогащения
+function Config.PackValue(baseValue: number, stage: number): number
+	return baseValue * (1 + Config.Formula.WashPerLevel * stage)
 end
 
 -- Шанс двойной оплаты одного куска в приёмнике

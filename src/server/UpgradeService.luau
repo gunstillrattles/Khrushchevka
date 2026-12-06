@@ -44,7 +44,8 @@ local function makeButton(part: BasePart, id: string): Button
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "UpgradeLabel"
-	gui.Size = UDim2.fromScale(9, 2.6) -- в studs
+	-- в studs; у апгрейдов с именами уровней третья строка — что даст следующий уровень
+	gui.Size = UDim2.fromScale(9, if upgrade.LevelNames then 3.6 else 2.6)
 	gui.StudsOffset = Vector3.new(0, 4, 0)
 	gui.MaxDistance = 80
 	gui.LightInfluence = 0
@@ -94,7 +95,13 @@ function UpgradeService.Refresh(plot: Model)
 			b.Prompt.Enabled = false
 		else
 			local cost = Config.Cost(b.Id, level + 1, PlayerData.GetRebirths(owner))
-			b.Label.Text = string.format("%s\nlvl %d/%d · $%s", u.Name, level, u.MaxLevel, formatMoney(cost))
+			local nextName = u.LevelNames and u.LevelNames[level + 1]
+			if nextName then
+				b.Label.Text = string.format("%s\nnext: %s\nlvl %d/%d · $%s", u.Name, nextName, level, u.MaxLevel, formatMoney(cost))
+				b.Prompt.ObjectText = u.Name .. ": " .. nextName
+			else
+				b.Label.Text = string.format("%s\nlvl %d/%d · $%s", u.Name, level, u.MaxLevel, formatMoney(cost))
+			end
 			b.Label.TextColor3 = if PlayerData.GetMoney(owner) >= cost then COLOR_OK else COLOR_NO_MONEY
 			b.Prompt.Enabled = true
 		end

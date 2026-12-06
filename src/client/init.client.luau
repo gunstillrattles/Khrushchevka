@@ -4,6 +4,8 @@
 
 local CarController = require(script.CarController)
 local RhythmRing = require(script.RhythmRing)
+local StationFx = require(script.StationFx)
 
 RhythmRing.Start()
 CarController.Start()
+task.spawn(StationFx.Start) -- ждёт Workspace.Plots, не держит остальной запуск

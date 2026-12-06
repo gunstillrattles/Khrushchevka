@@ -1,0 +1,21 @@
+# Belt materials
+newmtl Metal_C8A01E
+Kd 0.7843 0.6275 0.1176
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 50
+d 1
+
+newmtl Rubber_232323
+Kd 0.1373 0.1373 0.1373
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 50
+d 1
+
+newmtl Helper
+Kd 1.0000 0.0000 0.0000
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 50
+d 0.3
