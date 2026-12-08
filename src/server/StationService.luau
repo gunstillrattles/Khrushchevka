@@ -1,8 +1,10 @@
 --!strict
 -- StationService: станции обогащения на ленте (апгрейд wash, план 3B блок A).
 -- N-я станция стоит на участке, если у хозяина wash >= N. Место — слот Belt.Stations.SlotN.
--- Модель станции: ServerStorage.BeltStations.StationN (PrimaryPart = Root, внутри Trigger);
+-- Модель станции: ServerStorage.BeltStations.StationN (PrimaryPart = Root, внутри Trigger, Shade, Body;
+-- у дробилки Spin — его крутит клиент StationFx; у пресса Fx/Hit и Fx/Puff — звук и дым на каждую пачку);
 -- если модели нет — код ставит заглушку-арку.
+-- Руда проезжает станцию насквозь (группа Station не сталкивается с Ore), внутри туннеля темно (Shade).
 -- Пачка, проехав Trigger станции N со стадией N − 1, получает стадию N (BeltService.ApplyStage).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,17 +12,17 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Shared.EconomyConfig)
 local BeltService = require(script.Parent.BeltService)
+local Collision = require(script.Parent.Collision)
 local PlayerData = require(script.Parent.PlayerData)
 local PlotManager = require(script.Parent.PlotManager)
 
 local StationService = {}
 
--- Цвет заглушки каждой станции (только визуал, пока билдер не сделал модели)
+-- Цвет заглушки каждой станции (если модели в ServerStorage нет)
 local STUB_COLORS = {
-	Color3.fromRGB(176, 96, 52), -- дробилка: ржавый оранжевый
-	Color3.fromRGB(110, 118, 70), -- грохот: оливковый
 	Color3.fromRGB(60, 110, 160), -- мойка: синий
-	Color3.fromRGB(140, 60, 50), -- сушилка: кирпичный
+	Color3.fromRGB(176, 96, 52), -- дробилка: ржавый оранжевый
+	Color3.fromRGB(140, 60, 50), -- печь: кирпичный
 	Color3.fromRGB(120, 124, 130), -- пресс: сталь
 }
 
@@ -101,6 +103,7 @@ local function makeStation(index: number, slot: BasePart): Model
 	end
 	model.Name = "Station" .. index
 	model:SetAttribute("StationIndex", index)
+	Collision.SetStation(model)
 	return model
 end
 

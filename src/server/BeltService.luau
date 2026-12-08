@@ -3,9 +3,12 @@
 -- Правило пачек: не больше MaxPartsPerSecond деталей в секунду на участок,
 -- одна деталь несёт до PackSize руды, цена пачки в атрибуте Value.
 -- Руда сверх очереди уходит в Бункер излишков; разгон удваивает пропускную способность и скорость.
+-- Пачка = невидимый физический OrePack (едет по ленте, хранит атрибуты) + приваренная модель вида Look
+-- из ServerStorage.OreLooks. Станция меняет только Look, физика пачки не дёргается.
 
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Shared.EconomyConfig)
 local BunkerService = require(script.Parent.BunkerService)
@@ -48,6 +51,51 @@ local function setBeltSpeed(plot: Model, overdrive: boolean)
 	end
 end
 
+-- Надеть на пачку вид стадии: модель из OreLooks, хитбокс по её размеру, низ остаётся на ленте.
+-- Если модели нет — пачка остаётся видимым серым кубиком.
+local function setLook(pack: BasePart, stage: Config.OreStage, baseSize: number)
+	local old = pack:FindFirstChild("Look")
+	if old then
+		old:Destroy()
+	end
+	local oldHeight = pack.Size.Y
+
+	local looks = ServerStorage:FindFirstChild("OreLooks")
+	local template = looks and looks:FindFirstChild(stage.Look)
+	if not (template and template:IsA("Model")) then
+		pack.Transparency = 0
+		pack.Size = Vector3.one * baseSize * stage.Scale
+		return
+	end
+
+	local look = template:Clone()
+	look.Name = "Look"
+	look:ScaleTo(template:GetScale() * baseSize * stage.Scale)
+	local _, size = look:GetBoundingBox()
+	pack.Transparency = 1
+	pack.Size = size
+	if pack.Parent then
+		-- пачка уже едет: опустить, чтобы низ остался на ленте
+		pack.CFrame -= Vector3.yAxis * (oldHeight - size.Y) / 2
+	end
+	look:PivotTo(pack.CFrame)
+	for _, d in look:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.Massless = true
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+			d.CollisionGroup = Collision.ORE
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = pack
+			weld.Part1 = d
+			weld.Parent = d
+		end
+	end
+	look.Parent = pack
+end
+
 local function spawnPack(plot: Model, owner: Player, ore: number)
 	local belt = plot:FindFirstChild("Belt")
 	local spawnPart = belt and belt:FindFirstChild("OreSpawn")
@@ -64,10 +112,11 @@ local function spawnPack(plot: Model, owner: Player, ore: number)
 	-- Пачка побольше выглядит чуть крупнее, но влезает между бортиками
 	local baseSize = 1.4 * math.min(1 + 0.12 * (ore - 1), 2.2)
 	p.Size = Vector3.one * baseSize
-	p.Color = Config.RawOre.Color
-	p.Material = Config.RawOre.Material
+	p.Color = Color3.fromRGB(96, 80, 62)
+	p.Material = Enum.Material.Ground
 	p.CollisionGroup = Collision.ORE
 	p.CFrame = spawnPart.CFrame
+	setLook(p, Config.RawOre, baseSize)
 	p:SetAttribute("Ore", ore)
 	p:SetAttribute("BaseValue", baseValue)
 	p:SetAttribute("BaseSize", baseSize)
@@ -90,9 +139,7 @@ function BeltService.ApplyStage(pack: BasePart, stage: number)
 	end
 	pack:SetAttribute("Stage", stage)
 	pack:SetAttribute("Value", Config.PackValue(baseValue, stage))
-	pack.Color = st.Color
-	pack.Material = st.Material
-	pack.Size = Vector3.one * baseSize * st.Scale
+	setLook(pack, st, baseSize)
 end
 
 -- Добавить руду в очередь участка. Всё, что не помещается в очередь

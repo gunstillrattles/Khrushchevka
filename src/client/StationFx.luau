@@ -1,81 +1,102 @@
 --!strict
--- StationFx: вспышка частиц, когда пачка руды проходит станцию обогащения (только визуал).
--- Сервер меняет атрибут Stage у пачки (StationService), клиент по нему рисует эффект станции.
--- Со StreamingEnabled пачки приходят не сразу, поэтому ловим DescendantAdded.
+-- StationFx: анимация и звук станций обогащения на ленте (только визуал, сервер ничего не знает).
+-- Детали в папке Spin крутятся вокруг своей длинной оси (атрибут SpinSpeed, рад/с) — вал дробилки.
+-- Детали в папке Ram ходят вверх-вниз (атрибуты папки Stroke, Period) — сейчас не используется.
+-- Пачка получила стадию N (атрибут Stage) → у станции N играет Sound «Hit» и вылетает клуб
+-- ParticleEmitter «Puff» из её папки Fx (у пресса — удар металла и дым).
+-- Вода у мойки, пар у печи и дым пресса — ParticleEmitter в самих моделях, код для них не нужен.
+-- Со StreamingEnabled детали приходят не сразу, поэтому ловим DescendantAdded.
 
-local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+local ANIMATE_DISTANCE = 220 -- дальше этого от камеры станции не анимируем
+local HIT_COOLDOWN = 0.35 -- не чаще одного удара за столько секунд на станцию
+local PUFF_COUNT = 6
 
-type Fx = {
-	Texture: string,
-	Color: Color3,
-	Count: number,
-	Size: number,
-	Speed: NumberRange,
-	Lifetime: NumberRange,
-	Acceleration: Vector3,
-	LightEmission: number,
-}
+local lastHit: { [Instance]: number } = {}
 
--- Эффект станции по номеру стадии, которую получила пачка
-local FX: { Fx } = {
-	-- 1 дробилка: серая каменная пыль
-	{ Texture = SMOKE, Color = Color3.fromRGB(150, 145, 140), Count = 14, Size = 0.9,
-		Speed = NumberRange.new(3, 7), Lifetime = NumberRange.new(0.5, 0.9), Acceleration = Vector3.new(0, -4, 0), LightEmission = 0 },
-	-- 2 грохот: мелкая тёмная пыль, сыплется вниз
-	{ Texture = SMOKE, Color = Color3.fromRGB(80, 78, 75), Count = 10, Size = 0.6,
-		Speed = NumberRange.new(2, 5), Lifetime = NumberRange.new(0.4, 0.7), Acceleration = Vector3.new(0, -12, 0), LightEmission = 0 },
-	-- 3 мойка: брызги воды
-	{ Texture = SPARK, Color = Color3.fromRGB(140, 200, 255), Count = 18, Size = 0.35,
-		Speed = NumberRange.new(5, 9), Lifetime = NumberRange.new(0.4, 0.7), Acceleration = Vector3.new(0, -35, 0), LightEmission = 0.3 },
-	-- 4 сушилка: пар поднимается вверх
-	{ Texture = SMOKE, Color = Color3.fromRGB(235, 235, 235), Count = 10, Size = 1.4,
-		Speed = NumberRange.new(1, 3), Lifetime = NumberRange.new(1.0, 1.6), Acceleration = Vector3.new(0, 6, 0), LightEmission = 0 },
-	-- 5 пресс: искры
-	{ Texture = SPARK, Color = Color3.fromRGB(255, 170, 60), Count = 16, Size = 0.3,
-		Speed = NumberRange.new(8, 14), Lifetime = NumberRange.new(0.3, 0.6), Acceleration = Vector3.new(0, -30, 0), LightEmission = 1 },
-}
+type Spinner = { Base: CFrame, Axis: Vector3, Speed: number }
+type RamPart = { Base: CFrame, Folder: Instance }
 
-local function burst(position: Vector3, fx: Fx)
-	-- Attachment в Terrain стоит в мировых координатах
-	local att = Instance.new("Attachment")
-	att.WorldPosition = position
-	att.Parent = Workspace.Terrain
+local spinners: { [BasePart]: Spinner } = {}
+local ramParts: { [BasePart]: RamPart } = {}
 
-	local pe = Instance.new("ParticleEmitter")
-	pe.Enabled = false
-	pe.Texture = fx.Texture
-	pe.Color = ColorSequence.new(fx.Color)
-	pe.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, fx.Size),
-		NumberSequenceKeypoint.new(1, fx.Size * 0.4),
-	})
-	pe.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.1),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	pe.Speed = fx.Speed
-	pe.Lifetime = fx.Lifetime
-	pe.SpreadAngle = Vector2.new(70, 70)
-	pe.EmissionDirection = Enum.NormalId.Top
-	pe.Acceleration = fx.Acceleration
-	pe.LightEmission = fx.LightEmission
-	pe.Parent = att
-	pe:Emit(fx.Count)
+-- Самая длинная ось детали в её собственных координатах
+local function longAxis(size: Vector3): Vector3
+	if size.X >= size.Y and size.X >= size.Z then
+		return Vector3.xAxis
+	elseif size.Y >= size.Z then
+		return Vector3.yAxis
+	end
+	return Vector3.zAxis
+end
 
-	Debris:AddItem(att, fx.Lifetime.Max + 0.2)
+-- Высота поршня по фазе удара 0..1: медленно вверх, резко вниз, пауза внизу
+local function ramLift(phase: number): number
+	if phase < 0.65 then
+		local t = phase / 0.65
+		return t * t * (3 - 2 * t)
+	elseif phase < 0.78 then
+		return 1 - (phase - 0.65) / 0.13
+	end
+	return 0
+end
+
+local function track(part: BasePart)
+	local parent = part.Parent
+	if not parent then
+		return
+	end
+	if parent.Name == "Spin" then
+		local speed = part:GetAttribute("SpinSpeed")
+		spinners[part] = {
+			Base = part.CFrame,
+			Axis = longAxis(part.Size),
+			Speed = if typeof(speed) == "number" then speed else 3,
+		}
+	elseif parent.Name == "Ram" then
+		ramParts[part] = { Base = part.CFrame, Folder = parent }
+	else
+		return
+	end
+	part.AncestryChanged:Connect(function(_, newParent)
+		if not newParent then
+			spinners[part] = nil
+			ramParts[part] = nil
+		end
+	end)
+end
+
+-- Пачка прошла станцию: звук и клуб дыма у этой станции
+local function onStage(pack: BasePart)
+	local stage = pack:GetAttribute("Stage")
+	local oreFolder = pack.Parent
+	local plot = oreFolder and oreFolder.Parent
+	local belt = plot and plot:FindFirstChild("Belt")
+	local stations = belt and belt:FindFirstChild("Stations")
+	local station = if stations and typeof(stage) == "number" then stations:FindFirstChild("Station" .. stage) else nil
+	local fx = station and station:FindFirstChild("Fx")
+	if not fx then
+		return
+	end
+	local now = os.clock()
+	if now - (lastHit[station] or 0) < HIT_COOLDOWN then
+		return
+	end
+	lastHit[station] = now
+	for _, d in fx:GetDescendants() do
+		if d:IsA("Sound") and d.Name == "Hit" then
+			d:Play()
+		elseif d:IsA("ParticleEmitter") and d.Name == "Puff" then
+			d:Emit(PUFF_COUNT)
+		end
+	end
 end
 
 local function watchPack(pack: BasePart)
 	local conn = pack:GetAttributeChangedSignal("Stage"):Connect(function()
-		local stage = pack:GetAttribute("Stage")
-		local fx = if typeof(stage) == "number" then FX[stage] else nil
-		if fx then
-			burst(pack.Position, fx)
-		end
+		onStage(pack)
 	end)
 	pack.AncestryChanged:Connect(function(_, parent)
 		if not parent then
@@ -89,14 +110,49 @@ local StationFx = {}
 function StationFx.Start()
 	local plots = Workspace:WaitForChild("Plots")
 	local function onAdded(d: Instance)
-		if d.Name == "OrePack" and d:IsA("BasePart") then
-			watchPack(d)
+		if d:IsA("BasePart") then
+			if d.Name == "OrePack" then
+				watchPack(d)
+			else
+				track(d)
+			end
+		elseif d:IsA("Model") and d.Name:match("^Station%d") then
+			d.AncestryChanged:Connect(function(_, parent)
+				if not parent then
+					lastHit[d] = nil
+				end
+			end)
 		end
 	end
 	plots.DescendantAdded:Connect(onAdded)
 	for _, d in plots:GetDescendants() do
 		onAdded(d)
 	end
+
+	RunService.RenderStepped:Connect(function()
+		local camera = Workspace.CurrentCamera
+		if not camera then
+			return
+		end
+		local camPos = camera.CFrame.Position
+		local now = os.clock()
+
+		for part, s in spinners do
+			if (part.Position - camPos).Magnitude < ANIMATE_DISTANCE then
+				part.CFrame = s.Base * CFrame.fromAxisAngle(s.Axis, (now * s.Speed) % (2 * math.pi))
+			end
+		end
+
+		for part, r in ramParts do
+			if (r.Base.Position - camPos).Magnitude < ANIMATE_DISTANCE then
+				local stroke = r.Folder:GetAttribute("Stroke")
+				local period = r.Folder:GetAttribute("Period")
+				local st = if typeof(stroke) == "number" then stroke else 0.9
+				local pe = if typeof(period) == "number" and period > 0 then period else 1.2
+				part.CFrame = r.Base + Vector3.yAxis * st * ramLift((now % pe) / pe)
+			end
+		end
+	end)
 end
 
 return StationFx

@@ -14,9 +14,8 @@ export type Upgrade = {
 export type OreStage = {
 	Name: string, -- станция (для таблички и кнопки), у сырой руды пусто
 	OreName: string,
-	Color: Color3,
-	Material: Enum.Material,
-	Scale: number, -- размер пачки относительно сырой руды
+	Look: string, -- модель вида в ServerStorage.OreLooks (самая длинная сторона = 1)
+	Scale: number, -- самая длинная сторона модели относительно размера сырой пачки
 }
 
 local Config = {}
@@ -35,7 +34,8 @@ Config.Upgrades = {
 	drill = { Name = "Drilling Rig", BaseCost = 2250, Growth = 1.90, MaxLevel = 5 },
 	flywheel = { Name = "Generator Flywheel", BaseCost = 200, Growth = 1.80, MaxLevel = 5 },
 	width = { Name = "Wider Belt", BaseCost = 225, Growth = 1.75, MaxLevel = 6 },
-	wash = { Name = "Coal Processing", BaseCost = 900, Growth = 1.85, MaxLevel = 5 },
+	-- 4 станции вместо 5 (решение от 2026-12-08): итог тот же, что в v2.0 — ×1.75 и ≈ $21 885 за все уровни
+	wash = { Name = "Coal Processing", BaseCost = 1736, Growth = 1.85, MaxLevel = 4 },
 	hopper = { Name = "Receiving Hopper", BaseCost = 1900, Growth = 1.95, MaxLevel = 4 },
 	bunker = { Name = "Overflow Bunker", BaseCost = 300, Growth = 1.80, MaxLevel = 5 },
 	car = { Name = "Transport", BaseCost = 700, Growth = 2.30, MaxLevel = 5 },
@@ -49,22 +49,21 @@ Config.StartLevels = {
 	belt = 1,
 } :: { [string]: number }
 
--- Станции обогащения на ленте (апгрейд wash, план 3B блок A): N-я станция стоит на N-м уровне.
+-- Станции обогащения на ленте (апгрейд wash, план 3B блоки A и A′): N-я станция стоит на N-м уровне.
 -- Пачка проезжает их по порядку; каждая пройденная станция — +WashPerLevel к цене пачки.
+-- Модели станций — ServerStorage.BeltStations.StationN, виды руды — ServerStorage.OreLooks.
 Config.RawOre = {
 	Name = "",
 	OreName = "Raw Coal",
-	Color = Color3.fromRGB(105, 102, 98),
-	Material = Enum.Material.Slate,
+	Look = "Stage0", -- грязная глыба
 	Scale = 1,
 } :: OreStage
 
 Config.Stations = {
-	{ Name = "Jaw Crusher", OreName = "Crushed Coal", Color = Color3.fromRGB(70, 68, 66), Material = Enum.Material.Slate, Scale = 0.85 },
-	{ Name = "Vibrating Screen", OreName = "Sorted Coal", Color = Color3.fromRGB(45, 44, 44), Material = Enum.Material.Slate, Scale = 0.85 },
-	{ Name = "Coal Washer", OreName = "Washed Coal", Color = Color3.fromRGB(25, 25, 28), Material = Enum.Material.Glass, Scale = 0.85 },
-	{ Name = "Rotary Dryer", OreName = "Concentrate", Color = Color3.fromRGB(22, 22, 24), Material = Enum.Material.Basalt, Scale = 0.85 },
-	{ Name = "Briquette Press", OreName = "Briquette", Color = Color3.fromRGB(18, 18, 20), Material = Enum.Material.SmoothPlastic, Scale = 0.8 },
+	{ Name = "Coal Washer", OreName = "Washed Coal", Look = "Stage1", Scale = 1 },
+	{ Name = "Roll Crusher", OreName = "Crushed Coal", Look = "Stage2", Scale = 0.9 },
+	{ Name = "Drying Furnace", OreName = "Dried Coal", Look = "Stage3", Scale = 1 },
+	{ Name = "Briquette Press", OreName = "Briquette", Look = "Stage4", Scale = 1 },
 } :: { OreStage }
 
 assert(#Config.Stations == Config.Upgrades.wash.MaxLevel, "Станций должно быть столько же, сколько уровней wash")
@@ -121,7 +120,7 @@ Config.Formula = {
 	BeltPerLevel = 0.3, -- Привод: +30% за уровень после первого
 	WidthPerLevel = 0.25, -- Борта: +25% за уровень
 	OverdriveMult = 2, -- разгон удваивает пропускную способность и скорость ленты
-	WashPerLevel = 0.15, -- Обогащение: +15% к цене пачки за каждую пройденную станцию
+	WashPerLevel = 0.1875, -- Обогащение: +18.75% к цене пачки за каждую из 4 станций (итог ×1.75)
 	HopperPerLevel = 0.05, -- Приёмный бункер: +5% шанс двойной оплаты куска за уровень
 }
 

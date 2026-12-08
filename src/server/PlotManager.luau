@@ -86,7 +86,9 @@ function PlotManager.OnPlayerRemoving(player: Player): Model?
 	end
 	plotOf[player] = nil
 	plot:SetAttribute("OwnerUserId", 0)
-	plot:RemovePersistentPlayer(player)
+	-- При выходе игрок часто уже удалён из игры, и RemovePersistentPlayer бросает ошибку
+	-- («player isn't in datamodel»). Она не должна обрывать очистку участка.
+	pcall(plot.RemovePersistentPlayer, plot, player)
 	return plot
 end
 
