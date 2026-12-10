@@ -3,11 +3,13 @@
 -- и кнопки (ProximityPrompt) приходят на сервер сами, сервер всё проверяет.
 
 local BeltFx = require(script.BeltFx)
+local BuySound = require(script.BuySound)
 local CarController = require(script.CarController)
 local RhythmRing = require(script.RhythmRing)
 local StationFx = require(script.StationFx)
 
 RhythmRing.Start()
 CarController.Start()
+BuySound.Start()
 task.spawn(StationFx.Start) -- ждёт Workspace.Plots, не держит остальной запуск
 task.spawn(BeltFx.Start)

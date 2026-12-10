@@ -21,6 +21,9 @@ local UpgradeService = {}
 local buttonsOf: { [Model]: { Button } } = {}
 local moneyConn: { [Model]: RBXScriptConnection } = {}
 local purchaseListeners: { (plot: Model, player: Player, id: string, level: number) -> () } = {}
+-- Серия покупок для звука: время прошлой покупки и номер в серии (слабые ключи — вышедший игрок уйдёт сам)
+local lastBuyAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+local buyStreak: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Подписка на покупку: fn(plot, player, id, newLevel)
 function UpgradeService.OnPurchased(fn: (plot: Model, player: Player, id: string, level: number) -> ())
@@ -28,7 +31,7 @@ function UpgradeService.OnPurchased(fn: (plot: Model, player: Player, id: string
 end
 
 local COLOR_OK = Color3.fromRGB(120, 255, 140)
-local COLOR_NO_MONEY = Color3.fromRGB(255, 110, 110)
+local COLOR_NO_MONEY = Color3.fromRGB(150, 150, 155) -- серый: красный занят кнопками декора
 local COLOR_MAX = Color3.fromRGB(255, 210, 80)
 local COLOR_FREE = Color3.fromRGB(200, 200, 200)
 
@@ -41,6 +44,15 @@ end
 
 local function makeButton(part: BasePart, id: string): Button
 	local upgrade = Config.Upgrades[id]
+
+	-- Цвет по категории: зелёный — фарм, синий — защита, красный — декор
+	local category = upgrade.Category or "Farm"
+	local color = Config.ButtonColors[category]
+	if color then
+		part.Color = color
+	else
+		warn("[UpgradeService] Неизвестная категория '" .. category .. "' у апгрейда " .. id)
+	end
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "UpgradeLabel"
@@ -108,6 +120,19 @@ function UpgradeService.Refresh(plot: Model)
 	end
 end
 
+-- Сообщить клиенту о покупке: BuyStreak — номер покупки в серии, BuySeq — счётчик (меняется всегда).
+-- Клиент BuySound по BuySeq играет звук, тем громче, чем длиннее серия.
+local function publishBuy(player: Player)
+	local now = os.clock()
+	local continues = now - (lastBuyAt[player] or -math.huge) <= Config.BuySound.StreakWindow
+	local streak = if continues then (buyStreak[player] or 0) + 1 else 1
+	lastBuyAt[player] = now
+	buyStreak[player] = streak
+	player:SetAttribute("BuyStreak", streak)
+	local seq = player:GetAttribute("BuySeq")
+	player:SetAttribute("BuySeq", (if typeof(seq) == "number" then seq else 0) + 1)
+end
+
 local function tryBuy(plot: Model, b: Button, player: Player)
 	if PlotManager.GetOwner(plot) ~= player then
 		return -- покупать может только хозяин
@@ -122,6 +147,7 @@ local function tryBuy(plot: Model, b: Button, player: Player)
 		return
 	end
 	PlayerData.SetLevel(player, b.Id, level + 1)
+	publishBuy(player)
 	UpgradeService.Refresh(plot)
 	for _, fn in purchaseListeners do
 		task.spawn(fn, plot, player, b.Id, level + 1)

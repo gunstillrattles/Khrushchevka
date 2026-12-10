@@ -85,7 +85,8 @@ Roblox-тайкун на 8 игроков: у каждого свой закры
   ├─ Garage          Model
   │  └─ CarSpawn     Part — где появляется машина (смотрит в +Z); подсказку «Вызвать машину» создаёт код
   ├─ Buttons/        Folder — кнопка = BasePart с атрибутом UpgradeId (ключ из EconomyConfig.Upgrades);
-  │                  ProximityPrompt и табличку с ценой создаёт код
+  │                  ProximityPrompt и табличку с ценой создаёт код; цвет кнопки красит код по
+  │                  `Upgrade.Category` (`ButtonColors`): зелёный — фарм, синий — защита, красный — декор
   └─ Ore/            Folder — пустая, сюда код кладёт пачки руды
   ```
   Атрибуты участка, которые пишет сервер: `OwnerUserId`, `OverdriveSeconds`, `BunkerOre`.
@@ -103,9 +104,13 @@ Roblox-тайкун на 8 игроков: у каждого свой закры
 - Клики по жиле и рычагу — ClickDetector (событие сразу на сервере). Кнопки — ProximityPrompt.
   RemoteEvent пока нет ни одного.
 - Лента построена сразу (`StartLevels.belt = 1`), кнопка Привода продаёт уровни 2–8.
-- Ритм: такт `Rhythm.BeatInterval` отсчитывается сервером от первого удара серии. В такт — комбо +0.5
-  до капа; мимо — комбо −1.0 (плавно, не сброс); такт без удара — −0.5; второй удар в тот же такт
-  не засчитывается. Клиент (`RhythmRing`) только рисует кольцо.
+- Ритм: такты отсчитываются сервером от первого удара серии и ускоряются (решение 2026-12-10):
+  каждый следующий короче на 3.5 % (`Rhythm.Accel`), от 1.0 с до 0.5 с (`MinInterval`, ≈ 20-й такт).
+  Промах откатывает темп на 5 тактов ускорения (`MissSlowSteps`), 3 такта без удара — серия заново с 1.0 с.
+  Зелёная зона сужается пропорционально такту. Руда за удар × (интервал / 1.0) — доход в секунду как в v2.0.
+  В такт — комбо +0.5 до капа; мимо — комбо −1.0 (плавно, не сброс); такт без удара — −0.5; второй удар
+  в тот же такт не засчитывается. Расписание тактов — общий модуль `RhythmClock` (сервер и клиент);
+  клиент (`RhythmRing`) считает такты по своим кликам, рисует кольцо и берёт темп сервера из `BeatDrift`.
 - Разгон: клик по рычагу +2 с × (1 + 0.1 × Маховик), не больше 5 кликов/с (ведро токенов), запас ≤ 600 с.
 - Руда сверх очереди ленты (`Tech.BufferSeconds`) уходит в Бункер излишков; сверх вместимости теряется.
 - Руда на ленте — пачки: одна деталь несёт `PackSize = math.max(1, math.ceil(BeltCap / 4))` руды,
@@ -145,16 +150,17 @@ Roblox-тайкун на 8 игроков: у каждого свой закры
 
 | Файл | Что делает |
 |---|---|
-| `src/shared/EconomyConfig.luau` | Все числа: `Upgrades` (14 апгрейдов), `StartLevels`, `House`, `BunkerCapacityByLevel`, `CarTiers`, `LoadTimeByLevel`, `Car`, `Formula`, `Rhythm`, `Overdrive`, `Tech` + функции расчёта (`Cost`, `OreValue`, `BeltCap`, `PackSize`, `CarMaxSpeed`, `TripValue`…) |
+| `src/shared/EconomyConfig.luau` | Все числа: `Upgrades` (14 апгрейдов), `StartLevels`, `House`, `BunkerCapacityByLevel`, `CarTiers`, `LoadTimeByLevel`, `Car`, `Formula`, `Rhythm`, `Overdrive`, `BuySound`, `Tech` + функции расчёта (`Cost`, `OreValue`, `BeltCap`, `PackSize`, `CarMaxSpeed`, `TripValue`…) |
+| `src/shared/RhythmClock.luau` | Расписание тактов ритма с ускорением: `New`, `Hit`, `Missed`, `IsDead`, `Frac`, `Interval`, `Window`, дрейф темпа для клиента |
 | `src/server/init.server.luau` | Порядок запуска: Collision → Bunker → Overdrive → Belt → Station → Mining → Upgrade → Car → Heap → TempoLog → Gate; вход/выход игрока, сброс участка |
 | `PlayerData` | Деньги (IntValue `leaderstats.Money`), уровни (атрибуты игрока `Lvl_<id>`), `Rebirths`, `Earned`, дробные $ копятся в `Remainder` |
 | `PlotManager` | Выдача участка, `OwnerUserId`, `AddPersistentPlayer`, телепорт на `Spawn` |
 | `Collision` | Группы `Ore`, `Players`, `Station`; `SetStation(model)` |
-| `MiningService` | Клик по жиле + ритм-комбо, NPC (Бригада, Отбойные, Буровая); атрибуты игрока `Combo`, `HitResult`, `HitSeq` |
+| `MiningService` | Клик по жиле + ритм-комбо, NPC (Бригада, Отбойные, Буровая); атрибуты игрока `Combo`, `HitResult`, `HitSeq`, `BeatDrift` |
 | `BeltService` | Пачки руды на ленте, излишек в бункер, оплата в `Collector` (Мойка, Приёмный бункер) |
 | `BunkerService` | Бункер излишков: число руды, табличка, атрибут `BunkerOre` |
 | `OverdriveService` | Рычаг (ведро токенов), табло, атрибут `OverdriveSeconds` |
-| `UpgradeService` | Кнопки: подсказка, табличка с ценой, покупка на сервере; `OnPurchased` |
+| `UpgradeService` | Кнопки: подсказка, табличка с ценой, покупка на сервере; `OnPurchased`; серия покупок для звука — атрибуты игрока `BuyStreak`, `BuySeq` |
 | `CarService` | Машина: спавн, посадка по F, погрузка (E у бункера), вызов в гараж, тиры/скорость, античит |
 | `HeapService` | Выгрузка в Общую кучу, проверка рейса, рост кучи |
 | `TempoLog` | Строки `[Tempo]` в Output раз в 60 с (выключается `Tech.DebugTempo`) |
@@ -163,6 +169,7 @@ Roblox-тайкун на 8 игроков: у каждого свой закры
 | `src/client/BeltFx.luau` | Бегущие полосы на ленте со скоростью ленты (только визуал) |
 | `GateService` | Калитки с тегом `Gate`: подсказка E у свободного края створки, створка поворачивается от игрока на 95°, атрибут `Open` |
 | `src/client/RhythmRing.luau` | Кольцо такта над жилой (только визуал) |
+| `src/client/BuySound.luau` | Звук покупки (`AudioPlayer` → `Wire` → `AudioDeviceOutput`): покупка в пределах `BuySound.StreakWindow` (3 с) после прошлой — громче и выше, после паузы серия заново; со 2-й покупки серии над кнопкой всплывает «×N» |
 | `src/client/CarController.luau` | Моторы и руль своей машины, пока сидишь в `DriverSeat` |
 
 ## Сцена: раскладка Plot1 (координаты мировые, Plot2/Plot3 сдвинуты на ∓160 по X)

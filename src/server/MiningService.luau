@@ -6,22 +6,24 @@
 --
 -- Ритм. Такт отсчитывается от момента, когда сервер получил первый удар серии,
 -- поэтому постоянный пинг сдвигает все удары одинаково и не мешает попадать.
+-- Такты ускоряются: каждый следующий короче (RhythmClock), промах откатывает темп назад,
+-- пауза в SeriesResetBeats тактов начинает серию заново с медленного темпа.
 -- Удар в зелёную зону: комбо +ComboStep (до капа). Мимо: комбо −MissPenalty.
 -- Каждый такт без удара: комбо −IdleDecayPerBeat. Второй удар в тот же такт игнорируется.
--- Атрибуты игрока для клиента: Combo, HitSeq (растёт с каждым ударом), HitResult.
+-- Руда за удар × (интервал такта / BeatInterval): быстрый темп не меняет доход в секунду.
+-- Атрибуты игрока для клиента: Combo, HitSeq (растёт с каждым ударом), HitResult, BeatDrift (темп).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.EconomyConfig)
+local RhythmClock = require(ReplicatedStorage.Shared.RhythmClock)
 local BeltService = require(script.Parent.BeltService)
 local PlayerData = require(script.Parent.PlayerData)
 local PlotManager = require(script.Parent.PlotManager)
 
 type Rhythm = {
-	Anchor: number, -- время первого удара серии (os.clock сервера)
-	LastSlot: number, -- номер такта последнего засчитанного удара
-	LastHit: number, -- время последнего засчитанного удара
+	Clock: RhythmClock.Clock, -- расписание тактов серии (os.clock сервера)
 	Combo: number, -- комбо сразу после последнего удара
 }
 
@@ -31,52 +33,49 @@ local R = Config.Rhythm
 local rhythm: { [Player]: Rhythm } = {}
 
 -- Комбо с учётом тактов, пропущенных после последнего удара
-local function effectiveCombo(r: Rhythm, now: number, window: number): number
-	local missed = math.max(0, math.floor((now - r.LastHit - window) / R.BeatInterval))
+local function effectiveCombo(r: Rhythm, now: number, metro: number): number
+	local missed = RhythmClock.Missed(r.Clock, now, metro)
 	return math.max(1, r.Combo - R.IdleDecayPerBeat * missed)
 end
 
-local function publish(player: Player, combo: number, result: string?)
+local function publish(player: Player, combo: number, result: string?, drift: number?)
 	player:SetAttribute("Combo", math.round(combo * 10) / 10)
 	if result then
 		player:SetAttribute("HitResult", result)
+		player:SetAttribute("BeatDrift", drift or 0)
 		player:SetAttribute("HitSeq", (player:GetAttribute("HitSeq") or 0) + 1)
 	end
 end
 
--- Обработать удар. Возвращает множитель комбо для руды или nil, если удар не засчитан.
+-- Обработать удар. Возвращает множитель руды (комбо × доля такта) или nil, если удар не засчитан.
 local function registerHit(player: Player, now: number): number?
 	local metro = PlayerData.GetLevel(player, "metro")
-	local window = Config.BeatWindow(metro)
 	local cap = Config.ComboCap(metro)
 	local r = rhythm[player]
 
-	-- Новая серия: первый удар задаёт такт, комбо не меняет
-	if not r or now - r.LastHit > R.SeriesResetBeats * R.BeatInterval then
-		local combo = if r then effectiveCombo(r, now, window) else 1
-		rhythm[player] = { Anchor = now, LastSlot = 0, LastHit = now, Combo = combo }
-		publish(player, combo, "start")
+	-- Новая серия: первый удар задаёт такт (медленный), комбо не меняет
+	if not r or RhythmClock.IsDead(r.Clock, now, metro) then
+		local combo = if r then effectiveCombo(r, now, metro) else 1
+		r = { Clock = RhythmClock.New(now), Combo = combo }
+		rhythm[player] = r
+		publish(player, combo, "start", RhythmClock.Drift(r.Clock))
 		return combo
 	end
 
-	local phase = (now - r.Anchor) / R.BeatInterval
-	local slot = math.floor(phase + 0.5)
-	if slot <= r.LastSlot then
+	local combo = effectiveCombo(r, now, metro) -- до удара: учесть пропущенные такты
+	local result, interval = RhythmClock.Hit(r.Clock, now, metro)
+	if not result then
 		return nil -- в этот такт уже был удар: спам не засчитывается
 	end
 
-	local combo = effectiveCombo(r, now, window)
-	local onBeat = math.abs(phase - slot) * R.BeatInterval <= window
-	if onBeat then
+	if result == "beat" then
 		combo = math.min(cap, combo + R.ComboStep)
 	else
 		combo = math.max(1, combo - R.MissPenalty)
 	end
-	r.LastSlot = slot
-	r.LastHit = now
 	r.Combo = combo
-	publish(player, combo, if onBeat then "beat" else "miss")
-	return combo
+	publish(player, combo, result, RhythmClock.Drift(r.Clock))
+	return combo * interval / R.BeatInterval
 end
 
 local function onVeinClicked(plot: Model, vein: BasePart, player: Player)
@@ -94,9 +93,9 @@ local function onVeinClicked(plot: Model, vein: BasePart, player: Player)
 		return
 	end
 
-	local combo = registerHit(player, os.clock())
-	if combo then
-		BeltService.AddOre(plot, Config.OrePerHit(PlayerData.GetLevel(player, "pick")) * combo)
+	local mult = registerHit(player, os.clock())
+	if mult then
+		BeltService.AddOre(plot, Config.OrePerHit(PlayerData.GetLevel(player, "pick")) * mult)
 	end
 end
 
@@ -148,7 +147,7 @@ function MiningService.Init()
 			for _, player in Players:GetPlayers() do
 				local r = rhythm[player]
 				if r then
-					local combo = effectiveCombo(r, now, Config.BeatWindow(PlayerData.GetLevel(player, "metro")))
+					local combo = effectiveCombo(r, now, PlayerData.GetLevel(player, "metro"))
 					if math.round(combo * 10) / 10 ~= player:GetAttribute("Combo") then
 						publish(player, combo, nil)
 					end

@@ -3,18 +3,18 @@
 -- Внешний круг сжимается к внутреннему и совпадает с ним в момент такта.
 -- Внутренний круг зеленеет, пока идёт зелёная зона. Ниже — текущее комбо.
 --
--- Такт клиент отсчитывает от своего первого клика серии — по тому же правилу, что сервер.
--- Когда сервер сообщает HitResult = "start", клиент переякоривается на свой последний клик.
+-- Такт клиент отсчитывает от своего первого клика серии — тем же RhythmClock, что сервер:
+-- такты ускоряются, промах откатывает темп. Когда сервер сообщает HitResult = "start",
+-- клиент переякоривается на свой последний клик; после каждого удара берёт темп сервера (BeatDrift).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("EconomyConfig"))
+local RhythmClock = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("RhythmClock"))
 
 local player = Players.LocalPlayer
-local R = Config.Rhythm
 local INNER = 0.42 -- размер внутреннего круга (доля области кольца)
 
 local COLOR_IDLE = Color3.fromRGB(200, 200, 200)
@@ -32,8 +32,13 @@ local RhythmRing = {}
 
 local rings: { Ring } = {}
 local attachedVeins: { [Instance]: boolean } = {}
-local anchor: number? = nil
+local clock: RhythmClock.Clock? = nil -- расписание тактов текущей серии (nil — серии нет)
 local lastClick = -math.huge
+
+local function metroLevel(): number
+	local metro = player:GetAttribute("Lvl_metro")
+	return if typeof(metro) == "number" then metro else 0
+end
 
 local function circle(parent: Instance, size: number, color: Color3, thickness: number): (Frame, UIStroke)
 	local f = Instance.new("Frame")
@@ -54,8 +59,11 @@ end
 
 local function onLocalClick()
 	local now = os.clock()
-	if anchor == nil or now - lastClick > R.SeriesResetBeats * R.BeatInterval then
-		anchor = now
+	local c = clock
+	if c == nil or RhythmClock.IsDead(c, now, metroLevel()) then
+		clock = RhythmClock.New(now)
+	else
+		RhythmClock.Hit(c, now, metroLevel()) -- тот же расчёт, что на сервере: промах замедлит темп
 	end
 	lastClick = now
 end
@@ -141,7 +149,7 @@ end
 local function comboText(): string
 	local combo = player:GetAttribute("Combo")
 	if typeof(combo) ~= "number" or combo <= 1 then
-		return if anchor then "×1" else "Hit the beat!"
+		return if clock then "×1" else "Hit the beat!"
 	end
 	return string.format("×%.1f", combo)
 end
@@ -150,7 +158,13 @@ end
 local function onHitResult()
 	local result = player:GetAttribute("HitResult")
 	if result == "start" then
-		anchor = lastClick -- сервер начал серию с этого удара: синхронизируемся
+		clock = RhythmClock.New(lastClick) -- сервер начал серию с этого удара: синхронизируемся
+	else
+		local drift = player:GetAttribute("BeatDrift")
+		local c = clock
+		if c and typeof(drift) == "number" then
+			RhythmClock.ApplyDrift(c, drift) -- темп как у сервера, если промах засчитан иначе
+		end
 	end
 	local color = if result == "beat" then COLOR_BEAT elseif result == "miss" then COLOR_MISS else Color3.fromRGB(255, 255, 255)
 	for _, ring in rings do
@@ -161,29 +175,33 @@ end
 
 local function render()
 	local now = os.clock()
-	local active = anchor ~= nil and now - lastClick <= R.SeriesResetBeats * R.BeatInterval
-	if not active then
-		anchor = nil
+	local metro = metroLevel()
+	local c = clock
+	if c and RhythmClock.IsDead(c, now, metro) then
+		clock = nil
+		c = nil
 	end
-	local metro = player:GetAttribute("Lvl_metro")
-	local window = Config.BeatWindow(if typeof(metro) == "number" then metro else 0)
 	local text = comboText()
+
+	-- Доля текущего такта и его длина: с каждым тактом длина меньше — круг сжимается быстрее
+	local frac, interval = 0, 1
+	if c then
+		frac, interval = RhythmClock.Frac(c, now)
+	end
 
 	for _, ring in rings do
 		ring.ComboLabel.Text = text
-		if anchor == nil then
+		if c == nil then
 			ring.Outer.Visible = false
 			ring.InnerStroke.Color = COLOR_IDLE
 			ring.InnerStroke.Thickness = 4
 		else
-			local phase = (now - anchor) / R.BeatInterval
-			local frac = phase - math.floor(phase)
 			-- Внешний круг сжимается от 1 до INNER и встречает внутренний ровно в такт
 			local size = INNER + (1 - INNER) * (1 - frac)
 			ring.Outer.Visible = true
 			ring.Outer.Size = UDim2.fromScale(size, size)
-			local offset = math.min(frac, 1 - frac) * R.BeatInterval
-			local inZone = offset <= window
+			local offset = math.min(frac, 1 - frac) * interval
+			local inZone = offset <= RhythmClock.Window(metro, interval)
 			ring.InnerStroke.Color = if inZone then COLOR_ZONE else COLOR_IDLE
 			ring.InnerStroke.Thickness = if inZone then 7 else 4
 		end
