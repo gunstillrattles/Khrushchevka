@@ -15,6 +15,9 @@ local MiningService = require(script.MiningService)
 local UpgradeService = require(script.UpgradeService)
 local CarService = require(script.CarService)
 local HeapService = require(script.HeapService)
+local TheftService = require(script.TheftService)
+local BollardService = require(script.BollardService)
+local CarTheftService = require(script.CarTheftService)
 local TempoLog = require(script.TempoLog)
 local GateService = require(script.GateService)
 
@@ -27,6 +30,9 @@ MiningService.Init()
 UpgradeService.Init()
 CarService.Init()
 HeapService.Init()
+TheftService.Init()
+BollardService.Init()
+CarTheftService.Init()
 TempoLog.Init()
 GateService.Init()
 
@@ -38,6 +44,8 @@ UpgradeService.OnPurchased(function(plot, _player, id, _level)
 		BunkerService.Refresh(plot)
 	elseif id == "car" or id == "engine" or id == "loader" then
 		CarService.ApplyUpgrades(plot)
+	elseif id == "bollards" then
+		BollardService.Refresh(plot)
 	end
 end)
 
@@ -48,11 +56,13 @@ local function resetPlot(plot: Model)
 	BunkerService.ResetPlot(plot)
 	OverdriveService.ResetPlot(plot)
 	CarService.Despawn(plot)
+	BollardService.Refresh(plot) -- новый хозяин столбы ещё не купил
 end
 
 local function onPlayerAdded(player: Player)
 	PlayerData.OnPlayerAdded(player)
 	Collision.WatchPlayer(player)
+	TheftService.OnPlayerAdded(player)
 	local plot = PlotManager.OnPlayerAdded(player)
 	if plot then
 		resetPlot(plot)
@@ -62,6 +72,7 @@ local function onPlayerAdded(player: Player)
 end
 
 local function onPlayerRemoving(player: Player)
+	TheftService.OnPlayerRemoving(player) -- до PlayerData: вышел с чужой рудой — цена хозяину
 	local plot = PlotManager.OnPlayerRemoving(player)
 	if plot then
 		resetPlot(plot)

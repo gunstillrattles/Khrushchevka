@@ -11,11 +11,12 @@ local Config = require(ReplicatedStorage.Shared.EconomyConfig)
 local BunkerService = require(script.Parent.BunkerService)
 local PlayerData = require(script.Parent.PlayerData)
 local PlotManager = require(script.Parent.PlotManager)
+local TheftService = require(script.Parent.TheftService)
 
 local TempoLog = {}
 
 -- Порядок вывода уровней
-local ORDER = { "pick", "metro", "crew", "hammer", "drill", "belt", "width", "flywheel", "wash", "hopper", "bunker", "car", "engine", "loader" }
+local ORDER = { "pick", "metro", "crew", "hammer", "drill", "belt", "width", "flywheel", "wash", "hopper", "bunker", "car", "engine", "loader", "bollards" }
 
 local lastEarned: { [Player]: number } = {}
 
@@ -36,9 +37,14 @@ local function line(player: Player): string
 	local bunker = if plot then math.floor(BunkerService.Get(plot)) else 0
 	local overdrive = if plot then plot:GetAttribute("OverdriveSeconds") or 0 else 0
 
+	local stolen, lost = TheftService.GetStats(player)
+	local theft = if stolen > 0 or lost > 0
+		then string.format(" | украл $%d, украли $%d", stolen, lost)
+		else ""
+
 	local t = math.floor(alive)
 	return string.format(
-		"[Tempo] %s %d:%02d | заработано $%d (%d $/мин) | на руках $%d | бункер %d | разгон %ss | %s",
+		"[Tempo] %s %d:%02d | заработано $%d (%d $/мин) | на руках $%d | бункер %d | разгон %ss%s | %s",
 		player.Name,
 		t // 60,
 		t % 60,
@@ -47,6 +53,7 @@ local function line(player: Player): string
 		PlayerData.GetMoney(player),
 		bunker,
 		tostring(overdrive),
+		theft,
 		table.concat(levels, " ")
 	)
 end

@@ -26,6 +26,13 @@ Roblox-тайкун на 8 игроков: у каждого свой закры
     вор взламывает калитку в заборе); 4 — с лазерами, $32 000 (при пересечении чужака телепортирует на площадь).
   - **Охрана, 3 этапа** (`House.Guard`): ворота с амбарным замком $150, сторожевой пёс $1 500, бабка-консьерж $13 000.
   - Сумма та же, что в экономике v2.0: $51 950.
+- Кража (решения 2026-12-10, план B в `docs/Plan_Week3B.md`): вор сдаёт пачку в свой приёмник;
+  метла выбивает пачку на землю; срыв кражи — цена пачки хозяину. Краденую пачку носят только пешком
+  (сел на сиденье — пачка падает). Можно угнать чужую **гружёную** машину: довёз до своей `LoadingZone` —
+  груз в свой бункер; угнанная машина едет ×0.5; хозяин возвращает её вызовом в гараж (с задержкой)
+  или метлой по водителю; антиугонные столбы — отдельная покупка защиты (B9, цена не согласована).
+  Деревянный забор ломается только от удара машины на скорости, чинится сам через время или сразу за деньги;
+  металлический и выше машина не пробивает; ворота с замком открываются только для машины хозяина за рулём.
 
 ## Как устроен рабочий процесс (Rojo + Studio MCP)
 
@@ -84,6 +91,8 @@ Roblox-тайкун на 8 игроков: у каждого свой закры
   ├─ LoadingZone     Part (невидимый) — сюда ставят машину для погрузки из бункера
   ├─ Garage          Model
   │  └─ CarSpawn     Part — где появляется машина (смотрит в +Z); подсказку «Вызвать машину» создаёт код
+  ├─ Exits/          Folder — выезды со двора (невидимые Part, ширина по X, низ на земле): ExitEast, ExitWest;
+  │                  BollardService ставит поперёк каждого ряд антиугонных столбов (в папку Bollards/)
   ├─ Buttons/        Folder — кнопка = BasePart с атрибутом UpgradeId (ключ из EconomyConfig.Upgrades);
   │                  ProximityPrompt и табличку с ценой создаёт код; цвет кнопки красит код по
   │                  `Upgrade.Category` (`ButtonColors`): зелёный — фарм, синий — защита, красный — декор
@@ -150,9 +159,9 @@ Roblox-тайкун на 8 игроков: у каждого свой закры
 
 | Файл | Что делает |
 |---|---|
-| `src/shared/EconomyConfig.luau` | Все числа: `Upgrades` (14 апгрейдов), `StartLevels`, `House`, `BunkerCapacityByLevel`, `CarTiers`, `LoadTimeByLevel`, `Car`, `Formula`, `Rhythm`, `Overdrive`, `BuySound`, `Tech` + функции расчёта (`Cost`, `OreValue`, `BeltCap`, `PackSize`, `CarMaxSpeed`, `TripValue`…) |
+| `src/shared/EconomyConfig.luau` | Все числа: `Upgrades` (14 апгрейдов производства + `bollards`), `StartLevels`, `House`, `BunkerCapacityByLevel`, `CarTiers`, `LoadTimeByLevel`, `Car`, `Formula`, `Rhythm`, `Overdrive`, `Theft`, `Bollards`, `BuySound`, `Tech` + функции расчёта (`Cost`, `OreValue`, `BeltCap`, `PackSize`, `CarMaxSpeed`, `TripValue`…) |
 | `src/shared/RhythmClock.luau` | Расписание тактов ритма с ускорением: `New`, `Hit`, `Missed`, `IsDead`, `Frac`, `Interval`, `Window`, дрейф темпа для клиента |
-| `src/server/init.server.luau` | Порядок запуска: Collision → Bunker → Overdrive → Belt → Station → Mining → Upgrade → Car → Heap → TempoLog → Gate; вход/выход игрока, сброс участка |
+| `src/server/init.server.luau` | Порядок запуска: Collision → Bunker → Overdrive → Belt → Station → Mining → Upgrade → Car → Heap → Theft → Bollard → CarTheft → TempoLog → Gate; вход/выход игрока, сброс участка |
 | `PlayerData` | Деньги (IntValue `leaderstats.Money`), уровни (атрибуты игрока `Lvl_<id>`), `Rebirths`, `Earned`, дробные $ копятся в `Remainder` |
 | `PlotManager` | Выдача участка, `OwnerUserId`, `AddPersistentPlayer`, телепорт на `Spawn` |
 | `Collision` | Группы `Ore`, `Players`, `Station`; `SetStation(model)` |
@@ -162,7 +171,10 @@ Roblox-тайкун на 8 игроков: у каждого свой закры
 | `OverdriveService` | Рычаг (ведро токенов), табло, атрибут `OverdriveSeconds` |
 | `UpgradeService` | Кнопки: подсказка, табличка с ценой, покупка на сервере; `OnPurchased`; серия покупок для звука — атрибуты игрока `BuyStreak`, `BuySeq` |
 | `CarService` | Машина: спавн, посадка по F, погрузка (E у бункера), вызов в гараж, тиры/скорость, античит |
-| `HeapService` | Выгрузка в Общую кучу, проверка рейса, рост кучи |
+| `HeapService` | Выгрузка в Общую кучу, проверка рейса, рост кучи (угнанную машину не принимает) |
+| `TheftService` | Кража пачек с ленты, ноша, сдача в свой приёмник, метла, выбитые пачки, срывы; хуки `OnSwing`, `Stun`, `RecordTheft` |
+| `CarTheftService` | Угон гружёной машины (B8): правило посадки, `StolenBy`, скорость ×0.5, сдача в свой бункер, вызов с задержкой, метла по водителю, срывы |
+| `BollardService` | Антиугонные столбы (B9): ряды на деталях `Exits`, подняты, пока машина угнана |
 | `TempoLog` | Строки `[Tempo]` в Output раз в 60 с (выключается `Tech.DebugTempo`) |
 | `StationService` | Станции обогащения: модели по уровню `wash` в слотах `Belt.Stations`, `Touched` у `Trigger` → `BeltService.ApplyStage` (строго по порядку, только своя пачка на ленте) |
 | `src/client/StationFx.luau` | Визуал станций: детали в `Spin/` крутятся, в `Ram/` ходят вверх-вниз; пачка получила стадию N → у станции N звук `Fx/Hit` и клуб `Fx/Puff` |
@@ -170,7 +182,8 @@ Roblox-тайкун на 8 игроков: у каждого свой закры
 | `GateService` | Калитки с тегом `Gate`: подсказка E у свободного края створки, створка поворачивается от игрока на 95°, атрибут `Open` |
 | `src/client/RhythmRing.luau` | Кольцо такта над жилой (только визуал) |
 | `src/client/BuySound.luau` | Звук покупки (`AudioPlayer` → `Wire` → `AudioDeviceOutput`): покупка в пределах `BuySound.StreakWindow` (3 с) после прошлой — громче и выше, после паузы серия заново; со 2-й покупки серии над кнопкой всплывает «×N» |
-| `src/client/CarController.luau` | Моторы и руль своей машины, пока сидишь в `DriverSeat` |
+| `src/client/CarController.luau` | Моторы и руль своей (или угнанной тобой) машины, пока сидишь в `DriverSeat` |
+| `src/client/TheftFx.luau` | Визуал кражи: подсказки, красный контур вора и угнанной машины, надписи `THIEF!` / `CAR THIEF!`, `+$` |
 
 ## Сцена: раскладка Plot1 (координаты мировые, Plot2/Plot3 сдвинуты на ∓160 по X)
 
@@ -185,11 +198,11 @@ Roblox-тайкун на 8 игроков: у каждого свой закры
 - `Lever` (18, 3.5, −40); `OverdriveBoard` (7, 19.5, −38), повёрнут на 180°, поднят над аркой мойки.
 - `Bunker` (66, 4, 35); `LoadingZone` 12 × 0.2 × 14 в (55, 1.1, 35) — жёлтая, прозрачность 0.6, без коллизий.
 - `Garage/CarSpawn` 10 × 0.2 × 14 в (40, 0.1, 80), смотрит в +Z (за краем Base, у дороги).
-- `Buttons/` — 14 кнопок, колонки по X, ряды z = −10, −22, −34, −46:
+- `Buttons/` — 15 кнопок, колонки по X, ряды z = −10, −22, −34, −46:
   - x = −26: pick, belt, crew, hammer
   - x = −38: metro, flywheel, width, drill
   - x = −50: wash, hopper, bunker, car
-  - x = −62: engine, loader
+  - x = −62: engine, loader, bollards (синяя, z = −34)
 - `Workspace.Map`: `Road` 480 × 20 вдоль X на z = 95; `RoadToHeap`, `HeapSquare`;
   `Heap/Pile` (шар 28 × 12 × 20 в (0, 2, 238)); `Heap/UnloadZone` 40 × 12 × 22 в (0, 6, 216).
 - Забор и калитка (модели пользователя, масштаб ×1.15, пока прямо в Workspace, не в участке):

@@ -128,6 +128,12 @@ local function spawnPack(plot: Model, owner: Player, ore: number)
 	Debris:AddItem(p, Config.Tech.OreLifetime)
 end
 
+-- Вид руды стадии stage на любой детали (ноша вора, выбитая пачка — TheftService).
+-- Деталь становится невидимым хитбоксом размером с модель, модель приварена к ней.
+function BeltService.SetLook(part: BasePart, stage: number, baseSize: number)
+	setLook(part, Config.OreStageOf(stage), baseSize)
+end
+
 -- Пачка прошла станцию обогащения: новая стадия, цена и вид.
 -- Проверки (чья пачка, по порядку ли станция) делает StationService.
 function BeltService.ApplyStage(pack: BasePart, stage: number)

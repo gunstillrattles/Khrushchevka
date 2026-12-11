@@ -35,12 +35,7 @@ local COLOR_NO_MONEY = Color3.fromRGB(150, 150, 155) -- серый: красны
 local COLOR_MAX = Color3.fromRGB(255, 210, 80)
 local COLOR_FREE = Color3.fromRGB(200, 200, 200)
 
--- 12345678 → "12,345,678"
-local function formatMoney(n: number): string
-	local s = tostring(math.floor(n))
-	local formatted = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
-	return (formatted:gsub("^,", ""))
-end
+local formatMoney = Config.FormatMoney -- 12345678 → "12,345,678"
 
 local function makeButton(part: BasePart, id: string): Button
 	local upgrade = Config.Upgrades[id]

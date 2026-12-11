@@ -1,8 +1,10 @@
 --!strict
 -- CarService: машина хозяина участка.
 --  * спавн из ServerStorage.CarTemplate на Garage.CarSpawn, одна машина на участок;
---  * за руль — по подсказке F на DriverSeat (сиденье под крышей, на него не запрыгнуть),
---    только хозяин (чужого высаживаем); вышедшего ставим сбоку от машины;
+--  * за руль — по подсказке F на DriverSeat (сиденье под крышей, на него не запрыгнуть);
+--    кто может сесть, решает правило SetDrivePolicy (по умолчанию только хозяин, CarTheftService
+--    разрешает угон гружёной машины); чужого высаживаем; вышедшего ставим сбоку от машины;
+--  * физикой управляет клиент водителя (SetNetworkOwner), без водителя — клиент хозяина;
 --  * подсказка у бункера пишет, почему погрузка невозможна (нет машины на площадке, пусто, полно);
 --  * вместимость багажника — уровень «Транспорт», скорость — «Форсированный движок»;
 --  * погрузка: подсказка на Bunker, удержание = время Автопогрузчика, машина должна стоять в LoadingZone;
@@ -30,11 +32,27 @@ export type CarState = {
 	LastPos: Vector3?,
 	LastAt: number,
 	Label: TextLabel,
+	Driver: Player?, -- кто сейчас за рулём
+	-- Угон (заполняет CarTheftService)
+	Thief: Player?, -- угонщик за рулём: скорость × Theft.StolenCarSpeedMult
+	StolenAt: number,
+	RecallAt: number?, -- os.clock(), когда сработает вызов угнанной машины в гараж
+	Status: string?, -- доп. строка таблички над машиной (таймер вызова)
+	Ejected: boolean, -- водителя уже поставили рядом с машиной, при выходе не переставлять
 }
 
 local CarService = {}
 
 local cars: { [Model]: CarState } = {} -- участок → машина
+
+-- Кто может сесть за руль (CarTheftService заменяет правило)
+local canDrive: (s: CarState, player: Player) -> boolean = function(s, player)
+	return player == s.Owner
+end
+-- Подписчики на смену водителя: fn(s, driver, previous)
+local driverListeners: { (s: CarState, driver: Player?, previous: Player?) -> () } = {}
+-- Вызов в гараж: обработчик возвращает true, если сам занялся вызовом (угнанная машина)
+local recallHandler: ((s: CarState) -> boolean)? = nil
 local loadPrompts: { [Model]: ProximityPrompt } = {}
 local carsFolder: Folder
 
@@ -46,7 +64,8 @@ local function refresh(s: CarState)
 	local m = s.Model
 	m:SetAttribute("Capacity", tier.Capacity)
 	m:SetAttribute("Cargo", math.floor(s.Cargo))
-	m:SetAttribute("MaxSpeed", Config.CarMaxSpeed(PlayerData.GetLevel(s.Owner, "engine")))
+	local speedMult = if s.Thief then Config.Theft.StolenCarSpeedMult else 1
+	m:SetAttribute("MaxSpeed", Config.CarMaxSpeed(PlayerData.GetLevel(s.Owner, "engine")) * speedMult)
 	m:SetAttribute("TierName", tier.Name)
 	for _, part in m:GetChildren() do
 		if part:IsA("BasePart") and BODY[part.Name] then
@@ -58,6 +77,11 @@ local function refresh(s: CarState)
 		pile.Transparency = if s.Cargo > 0 then 0 else 1
 	end
 	s.Label.Text = string.format("%s\ncargo %d / %d", tier.Name, math.floor(s.Cargo), tier.Capacity)
+		.. (if s.Status then "\n" .. s.Status else "")
+	local gui = s.Label.Parent
+	if gui and gui:IsA("BillboardGui") then
+		gui.Size = UDim2.fromScale(7, if s.Status then 3.3 else 2.2)
+	end
 	s.Label.TextColor3 = if s.Cargo >= tier.Capacity then Color3.fromRGB(255, 200, 80) else Color3.fromRGB(255, 255, 255)
 end
 
@@ -115,6 +139,61 @@ local function placeAtGarage(s: CarState)
 	s.LoadedAt = os.clock()
 end
 
+-- Физикой машины управляет клиент водителя (без задержки сети), без водителя — клиент хозяина
+local function setPhysicsOwner(s: CarState, player: Player)
+	local root = s.Model.PrimaryPart
+	if root and root:IsDescendantOf(workspace) and player.Parent then
+		pcall(root.SetNetworkOwner, root, player)
+	end
+end
+
+-- Высадить водителя сейчас же и поставить его рядом с машиной (до того, как машину переставят)
+function CarService.Eject(s: CarState)
+	local seat = s.Model:FindFirstChild("DriverSeat")
+	if not (seat and seat:IsA("VehicleSeat")) then
+		return
+	end
+	local humanoid = seat.Occupant
+	local weld = seat:FindFirstChild("SeatWeld")
+	if weld then
+		weld:Destroy()
+	end
+	local character = humanoid and humanoid.Parent
+	if humanoid and character and character:IsA("Model") and humanoid.Health > 0 then
+		s.Ejected = true
+		local side = seat.CFrame * CFrame.new(-5.5, 1.5, 0)
+		character:PivotTo(CFrame.lookAt(side.Position, side.Position + seat.CFrame.LookVector))
+	end
+end
+
+-- Вернуть машину в гараж участка (водителя высадить заранее: Eject)
+function CarService.ReturnToGarage(plot: Model)
+	local s = cars[plot]
+	if s then
+		placeAtGarage(s)
+	end
+end
+
+-- Обновить атрибуты и табличку машины (после начала/конца угона)
+function CarService.Refresh(s: CarState)
+	refresh(s)
+end
+
+-- Правило «кто может сесть за руль» (по умолчанию только хозяин)
+function CarService.SetDrivePolicy(fn: (s: CarState, player: Player) -> boolean)
+	canDrive = fn
+end
+
+-- Подписка на смену водителя: fn(s, driver, previous) — сел driver или вышел previous
+function CarService.OnDriverChanged(fn: (s: CarState, driver: Player?, previous: Player?) -> ())
+	table.insert(driverListeners, fn)
+end
+
+-- Свой обработчик вызова в гараж: вернул true — вызов обработан им
+function CarService.SetRecallHandler(fn: (s: CarState) -> boolean)
+	recallHandler = fn
+end
+
 function CarService.Despawn(plot: Model)
 	local s = cars[plot]
 	if s then
@@ -151,6 +230,12 @@ function CarService.Spawn(plot: Model, owner: Player)
 		LastPos = nil,
 		LastAt = os.clock(),
 		Label = makeLabel(car),
+		Driver = nil,
+		Thief = nil,
+		StolenAt = 0,
+		RecallAt = nil,
+		Status = nil,
+		Ejected = false,
 	}
 	cars[plot] = s
 	placeAtGarage(s)
@@ -170,7 +255,7 @@ function CarService.Spawn(plot: Model, owner: Player)
 		sitPrompt.MaxActivationDistance = 10
 		sitPrompt.RequiresLineOfSight = false
 		sitPrompt.Triggered:Connect(function(player)
-			if player ~= owner or seat.Occupant then
+			if seat.Occupant or not canDrive(s, player) then
 				return
 			end
 			local character = player.Character
@@ -186,28 +271,48 @@ function CarService.Spawn(plot: Model, owner: Player)
 		end)
 		sitPrompt.Parent = seat
 
-		-- За руль — только хозяин; вышедшего ставим сбоку, чтобы не застрял под крышей
+		-- За руль — по правилу canDrive (чужого высаживаем); вышедшего ставим сбоку, чтобы не застрял под крышей
 		local lastOccupant: Humanoid? = nil
 		seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+			if cars[plot] ~= s then
+				return -- машину уже убрали
+			end
 			local humanoid = seat.Occupant
 			sitPrompt.Enabled = humanoid == nil
 			if humanoid then
 				lastOccupant = humanoid
-				if Players:GetPlayerFromCharacter(humanoid.Parent) ~= owner then
+				local driver = Players:GetPlayerFromCharacter(humanoid.Parent)
+				if not driver or not canDrive(s, driver) then
 					local weld = seat:FindFirstChild("SeatWeld")
 					if weld then
 						weld:Destroy()
 					end
 					humanoid.Jump = true
+					return
+				end
+				s.Driver = driver
+				setPhysicsOwner(s, driver)
+				for _, fn in driverListeners do
+					task.spawn(fn, s, driver, nil)
 				end
 				return
 			end
 			local left = lastOccupant
 			lastOccupant = nil
+			local previous = s.Driver
+			s.Driver = nil
 			local character = left and left.Parent
-			if character and character:IsA("Model") and left and left.Health > 0 then
+			if s.Ejected then
+				s.Ejected = false -- Eject уже поставил его рядом с машиной
+			elseif character and character:IsA("Model") and left and left.Health > 0 then
 				local side = seat.CFrame * CFrame.new(-5.5, 1.5, 0)
 				character:PivotTo(CFrame.lookAt(side.Position, side.Position + seat.CFrame.LookVector))
+			end
+			if previous then
+				setPhysicsOwner(s, s.Owner)
+				for _, fn in driverListeners do
+					task.spawn(fn, s, nil, previous)
+				end
 			end
 		end)
 	end
@@ -330,14 +435,11 @@ local function recallCar(plot: Model, player: Player)
 	if not s then
 		return
 	end
-	-- Водителя сначала высаживаем, иначе он телепортируется вместе с машиной
-	local seat = s.Model:FindFirstChild("DriverSeat")
-	if seat and seat:IsA("VehicleSeat") and seat.Occupant then
-		local weld = seat:FindFirstChild("SeatWeld")
-		if weld then
-			weld:Destroy()
-		end
+	if recallHandler and recallHandler(s) then
+		return -- угнанную машину возвращаем с задержкой (CarTheftService)
 	end
+	-- Водителя сначала высаживаем, иначе он телепортируется вместе с машиной
+	CarService.Eject(s)
 	placeAtGarage(s)
 end
 
@@ -388,6 +490,7 @@ function CarService.Init()
 			for plot, s in cars do
 				local pos = s.Model:GetPivot().Position
 				if pos.Y < workspace.FallenPartsDestroyHeight + 50 then
+					CarService.Eject(s)
 					placeAtGarage(s)
 					continue
 				end

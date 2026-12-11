@@ -42,6 +42,10 @@ Config.Upgrades = {
 	car = { Name = "Transport", BaseCost = 700, Growth = 2.30, MaxLevel = 5 },
 	engine = { Name = "Tuned Engine", BaseCost = 500, Growth = 1.85, MaxLevel = 5 },
 	loader = { Name = "Yard Loader", BaseCost = 1900, Growth = 2.20, MaxLevel = 3 },
+	-- Антиугонные столбы (B9, решение 2026-12-11): в экономике v2.0 их нет, цена добавлена сверх $51 950.
+	-- $300 — между замком на воротах ($150) и металлическим забором ($510): дешевле, чем закрыть двор
+	-- от машин металлом, и окупается одним сорванным угоном ВАЗа (40 руды ≈ $200 хозяину + бункер вору).
+	bollards = { Name = "Anti-theft Bollards", BaseCost = 300, Growth = 1, MaxLevel = 1, Category = "Defense" },
 } :: { [string]: Upgrade }
 
 -- Цвет кнопки по категории апгрейда (красит код, решение 2026-12-10):
@@ -160,6 +164,32 @@ Config.Overdrive = {
 	LeverMaxDistance = 12, -- с какого расстояния можно крутить рычаг, studs
 }
 
+-- Кража с ленты, переноска, метла (план 3B, блок B)
+Config.Theft = {
+	StealHold = 0.6, -- секунд держать E, чтобы снять пачку (и поднять упавшую)
+	StealDistance = 10, -- studs до пачки
+	CarrySpeedMult = 0.6, -- вор с пачкой идёт медленнее
+	CarryTimeout = 60, -- не донёс за столько секунд — деньги хозяину
+	DepositDistance = 12, -- studs до своего приёмника
+	BroomRange = 7, -- studs до вора
+	BroomCooldown = 0.8, -- секунд между ударами метлой
+	StunAfterHit = 2, -- секунд вор не может подобрать руду после удара
+	DropLifetime = 30, -- столько лежит выбитая пачка, потом деньги хозяину
+	-- Угон гружёной машины (B8)
+	StolenCarSpeedMult = 0.5, -- угнанная машина едет медленнее (и античит считает по этой скорости)
+	RecallDelay = 10, -- секунд от вызова в гараж до возврата угнанной машины
+	CarTheftTimeout = 90, -- не довёз до своей LoadingZone за столько секунд — машина возвращается хозяину
+}
+
+-- Антиугонные столбы (B9): ряд столбов поперёк каждого выезда со двора (детали в папке участка Exits,
+-- проломы забора блок C тоже кладёт туда). Подняты, пока машиной хозяина управляет угонщик.
+Config.Bollards = {
+	MaxStep = 6, -- studs между центрами соседних столбов, не больше (машина ≈ 9 в ширину не пролезет)
+	Diameter = 1.2,
+	Height = 4, -- над землёй в поднятом виде
+	RiseTime = 0.6, -- секунд на подъём / опускание
+}
+
 -- Звук покупки апгрейда. Покупка в пределах StreakWindow секунд после прошлой продолжает серию:
 -- каждый следующий звук громче и выше, после паузы серия начинается заново.
 Config.BuySound = {
@@ -203,6 +233,18 @@ end
 -- Цена пачки на ленте после stage пройденных станций обогащения
 function Config.PackValue(baseValue: number, stage: number): number
 	return baseValue * (1 + Config.Formula.WashPerLevel * stage)
+end
+
+-- Вид руды на стадии stage (0 — сырая, N — после N-й станции)
+function Config.OreStageOf(stage: number): OreStage
+	return Config.Stations[stage] or Config.RawOre
+end
+
+-- Деньги для UI: 12345.6 → "12,345" (как на табличках)
+function Config.FormatMoney(n: number): string
+	local s = tostring(math.floor(n))
+	local formatted = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (formatted:gsub("^,", ""):gsub("^%-,", "-"))
 end
 
 -- Шанс двойной оплаты одного куска в приёмнике

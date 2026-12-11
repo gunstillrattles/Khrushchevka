@@ -1,6 +1,6 @@
 --!strict
--- CarController: управление своей машиной. Включается, когда игрок сел в DriverSeat
--- машины с OwnerUserId = свой. Газ/руль берём из VehicleSeat (W/S, A/D, стрелки, геймпад, тач).
+-- CarController: управление машиной. Включается, когда игрок сел в DriverSeat
+-- своей машины (OwnerUserId) или угнанной им (StolenBy, план 3B шаг B8). Газ/руль берём из VehicleSeat (W/S, A/D, стрелки, геймпад, тач).
 -- Клиент водителя — владелец физики машины, поэтому моторы крутим здесь, без задержки сети.
 -- Сервер не доверяет: проверяет скорость и время рейса.
 
@@ -66,8 +66,21 @@ local function onCharacter(character: Model)
 		stopDriving()
 		if active and seatPart and seatPart:IsA("VehicleSeat") then
 			local car = seatPart.Parent
-			if car and car:IsA("Model") and car:GetAttribute("OwnerUserId") == player.UserId then
+			if not (car and car:IsA("Model")) then
+				return
+			end
+			if car:GetAttribute("OwnerUserId") == player.UserId then
 				drive(seatPart, car)
+				return
+			end
+			-- Угон: сервер пишет StolenBy, когда вор уже сел, — атрибут может прийти чуть позже посадки
+			local deadline = os.clock() + 2
+			while os.clock() < deadline and humanoid.SeatPart == seatPart do
+				if car:GetAttribute("StolenBy") == player.UserId then
+					drive(seatPart, car)
+					return
+				end
+				task.wait(0.1)
 			end
 		end
 	end)

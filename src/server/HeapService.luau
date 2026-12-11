@@ -3,7 +3,7 @@
 -- Машина с грузом въехала в UnloadZone → сервер проверяет рейс и платит
 -- руда × цена руды × 1.25. Рейс не засчитывается, если машина была быстрее,
 -- чем позволяет Движок (флаг от CarService) или доехала быстрее минимального времени дороги.
--- Куча растёт от всей руды, сданной на сервере.
+-- Куча растёт от всей руды, сданной на сервере. Угнанную машину (B8) куча не принимает.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -39,8 +39,8 @@ function HeapService.Init()
 			task.wait(0.25)
 			local now = os.clock()
 			for plot, s in CarService.GetAll() do
-				if s.Cargo <= 0 or not CarService.IsInZone(s.Model:GetPivot().Position, zone, 0) then
-					continue
+				if s.Cargo <= 0 or s.Thief or not CarService.IsInZone(s.Model:GetPivot().Position, zone, 0) then
+					continue -- угнанную машину на кучу не сдать: груз вор везёт в свой бункер
 				end
 				-- Минимальное время дороги: прямое расстояние от зоны погрузки до кучи на макс. скорости
 				local loadZone = plot:FindFirstChild("LoadingZone")
