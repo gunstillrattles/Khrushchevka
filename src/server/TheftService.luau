@@ -7,7 +7,8 @@
 -- Пачку с ленты удаляем, вместо неё вор несёт
 -- над головой «ношу» (CarriedOre) с теми же Ore / Value / Stage. Пачку не переносим: пачку на ленте
 -- через Tech.OreLifetime удаляет Debris, а нести можно до Theft.CarryTimeout.
--- Сдача: подсказка Deposit на каждом приёмнике; сервер платит только у своего.
+-- Сдача: подсказка Deposit на каждом приёмнике; сервер платит только у своего. Вор получает не цену пачки
+-- хозяина, а Config.StolenPackPayout — по своей цене руды и не больше нескольких секунд своего базового дохода.
 -- Метла: хозяин бьёт того, кто несёт руду с его участка, — пачка падает на землю (DroppedOre),
 -- поднять её может любой (Pick up), но вор после удара оглушён на Theft.StunAfterHit.
 -- Срыв (смерть, выход, таймаут, пачка долго лежит) — цена пачки хозяину. Руда не теряется.
@@ -343,15 +344,20 @@ local function onDeposit(plot: Model, collector: BasePart, player: Player)
 	if not loot then
 		return
 	end
-	PlayerData.AddMoney(player, loot.Value)
+	-- Своя руда (хозяин поднял выбитую пачку) — её цена; чужая — по формуле от базового дохода вора
+	local paid = loot.Value
 	if loot.OwnerUserId ~= player.UserId then
-		stolen[player] = (stolen[player] or 0) + loot.Value
-		local victim = Players:GetPlayerByUserId(loot.OwnerUserId)
-		if victim then
-			lost[victim] = (lost[victim] or 0) + loot.Value
-		end
+		paid = Config.StolenPackPayout(
+			loot.Ore,
+			loot.Stage,
+			PlayerData.GetLevel(player, "belt"),
+			PlayerData.GetLevel(player, "width"),
+			PlayerData.GetRebirths(player)
+		)
+		TheftService.RecordTheft(player, loot.OwnerUserId, paid, loot.Value)
 	end
-	player:SetAttribute("DepositValue", math.floor(loot.Value))
+	PlayerData.AddMoney(player, paid)
+	player:SetAttribute("DepositValue", math.floor(paid))
 	player:SetAttribute("DepositSeq", (player:GetAttribute("DepositSeq") or 0) + 1)
 end
 
@@ -492,12 +498,13 @@ function TheftService.OnSwing(fn: (player: Player, root: BasePart) -> boolean)
 	table.insert(swingHandlers, fn)
 end
 
--- Учесть кражу в логе темпа (угон машины): thief украл value $ у хозяина victimUserId
-function TheftService.RecordTheft(thief: Player, victimUserId: number, value: number)
-	stolen[thief] = (stolen[thief] or 0) + value
+-- Учесть кражу в логе темпа: вор получил gained $ (по своей экономике),
+-- хозяин victimUserId потерял lostValue $ (по своей: цены у них разные из-за перерождений)
+function TheftService.RecordTheft(thief: Player, victimUserId: number, gained: number, lostValue: number)
+	stolen[thief] = (stolen[thief] or 0) + gained
 	local victim = Players:GetPlayerByUserId(victimUserId)
 	if victim then
-		lost[victim] = (lost[victim] or 0) + value
+		lost[victim] = (lost[victim] or 0) + lostValue
 	end
 end
 

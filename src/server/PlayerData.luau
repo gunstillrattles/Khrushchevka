@@ -36,6 +36,7 @@ function PlayerData.OnPlayerAdded(player: Player)
 	end
 
 	data[player] = { Money = money, Levels = levels, Rebirths = 0, Earned = 0, Remainder = 0, JoinedAt = os.clock() }
+	player:SetAttribute("Rebirths", 0) -- копия для клиента (подпись выплаты за кражу)
 	leaderstats.Parent = player
 end
 

@@ -4,8 +4,9 @@
 -- Чужой игрок может сесть за руль машины, у которой в багажнике есть руда (подсказка F, как у хозяина).
 -- Пока он за рулём: атрибут машины StolenBy = UserId вора, скорость × Theft.StolenCarSpeedMult
 -- (античит CarService считает по уменьшенной MaxSpeed), физикой управляет клиент вора.
--- Довёз до своей LoadingZone — груз в его Бункер излишков (сверх вместимости теряется),
--- пустая машина возвращается в гараж хозяина. Общая куча угнанную машину не принимает (HeapService).
+-- Довёз до своей LoadingZone — руда в его Бункер излишков: не больше Config.StolenCarOreCap (от ленты вора)
+-- и свободного места; остаток груза уезжает с машиной в гараж хозяина. Руда в бункере вора продаётся
+-- по цене вора, поэтому перерождения хозяина машины на добычу не влияют. Общая куча угнанную машину не принимает (HeapService).
 --
 -- Контрплей хозяина:
 --  * вызов в гараж (Call car) — для угнанной машины с задержкой Theft.RecallDelay, таймер на табличке;
@@ -129,9 +130,17 @@ local function tryDeliver(s: CarState, thief: Player): boolean
 	if not CarService.IsInZone(s.Model:GetPivot().Position, zone, Config.Car.LoadZoneMargin) then
 		return false
 	end
-	local cargo = CarService.TakeCargo(s.Plot)
-	local accepted = BunkerService.Add(thiefPlot, cargo)
-	TheftService.RecordTheft(thief, s.Owner.UserId, cargo * Config.OreValue(PlayerData.GetRebirths(thief)))
+	-- Вор берёт не больше потолка от своей ленты (Config.StolenCarOreCap) и свободного места в бункере;
+	-- остаток остаётся в багажнике и уезжает с машиной к хозяину
+	local cap = Config.StolenCarOreCap(PlayerData.GetLevel(thief, "belt"), PlayerData.GetLevel(thief, "width"))
+	local accepted = BunkerService.Add(thiefPlot, math.min(math.floor(s.Cargo), cap))
+	CarService.RemoveCargo(s.Plot, accepted)
+	TheftService.RecordTheft(
+		thief,
+		s.Owner.UserId,
+		accepted * Config.OreValue(PlayerData.GetRebirths(thief)),
+		accepted * Config.OreValue(PlayerData.GetRebirths(s.Owner))
+	)
 	thief:SetAttribute("CarLootOre", math.floor(accepted))
 	thief:SetAttribute("CarLootSeq", (thief:GetAttribute("CarLootSeq") or 0) + 1)
 	endTheft(s, "delivered")

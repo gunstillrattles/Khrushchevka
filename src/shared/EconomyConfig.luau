@@ -175,6 +175,11 @@ Config.Theft = {
 	BroomCooldown = 0.8, -- секунд между ударами метлой
 	StunAfterHit = 2, -- секунд вор не может подобрать руду после удара
 	DropLifetime = 30, -- столько лежит выбитая пачка, потом деньги хозяину
+	-- Доход от кражи считается от базового дохода вора, а не от цены пачки хозяина (решение 2026-12-11):
+	-- иначе друг с перерождениями (цена руды ×10 за каждое) мог «дать украсть» себе огромную сумму.
+	-- См. Config.BaseIncome, Config.StolenPackPayout, Config.StolenCarOreCap.
+	PackLootCapSeconds = 5, -- одна краденая пачка — не больше 5 с базового дохода вора
+	CarLootCapSeconds = 30, -- угнанная машина — не больше 30 с пропускной способности ленты вора (руда)
 	-- Угон гружёной машины (B8)
 	StolenCarSpeedMult = 0.5, -- угнанная машина едет медленнее (и античит считает по этой скорости)
 	RecallDelay = 10, -- секунд от вызова в гараж до возврата угнанной машины
@@ -316,6 +321,27 @@ end
 function Config.LoadTime(loaderLevel: number): number
 	local list = Config.LoadTimeByLevel
 	return list[math.clamp(loaderLevel + 1, 1, #list)]
+end
+
+-- Базовый доход игрока, $/с: пропускная способность его ленты без разгона × его цена руды.
+-- Зависит только от купленных уровней и перерождений, поэтому его нельзя «накрутить» на время кражи.
+function Config.BaseIncome(beltLevel: number, widthLevel: number, rebirths: number): number
+	return Config.BeltCap(beltLevel, widthLevel, false) * Config.OreValue(rebirths)
+end
+
+-- Сколько получает вор за сданную чужую пачку: руда пачки по цене руды ВОРА со стадией обогащения,
+-- но не больше Theft.PackLootCapSeconds секунд его базового дохода.
+-- ore и stage — с пачки (число руды от перерождений не зависит), уровни и перерождения — вора.
+function Config.StolenPackPayout(ore: number, stage: number, beltLevel: number, widthLevel: number, rebirths: number): number
+	local worth = Config.PackValue(ore * Config.OreValue(rebirths), stage)
+	local cap = Config.BaseIncome(beltLevel, widthLevel, rebirths) * Config.Theft.PackLootCapSeconds
+	return math.min(worth, cap)
+end
+
+-- Сколько руды из угнанной машины может забрать вор (ещё ограничено свободным местом в его бункере).
+-- Руда в бункере вора продаётся по его цене, поэтому перерождения хозяина машины не влияют.
+function Config.StolenCarOreCap(beltLevel: number, widthLevel: number): number
+	return math.floor(Config.BeltCap(beltLevel, widthLevel, false) * Config.Theft.CarLootCapSeconds)
 end
 
 -- Выплата за рейс в Общую кучу

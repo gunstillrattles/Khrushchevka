@@ -355,6 +355,18 @@ function CarService.TakeCargo(plot: Model): (number, boolean, number)
 	return cargo, valid, loadedAt
 end
 
+-- Забрать часть багажника (угон: вор берёт не больше потолка, остаток уезжает с машиной к хозяину)
+function CarService.RemoveCargo(plot: Model, amount: number): number
+	local s = cars[plot]
+	if not s or amount <= 0 then
+		return 0
+	end
+	local taken = math.min(s.Cargo, amount)
+	s.Cargo -= taken
+	refresh(s)
+	return taken
+end
+
 -- Замер скорости по позициям, которые видит сервер (физику считает клиент водителя)
 local function sampleSpeed(s: CarState)
 	local now = os.clock()

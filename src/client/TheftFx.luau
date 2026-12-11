@@ -108,8 +108,30 @@ local function trackPrompt(inst: Instance)
 	end
 end
 
+-- Сколько я получу за эту руду: свою — её цену, чужую — по формуле от моего базового дохода
+-- (как считает сервер, Config.StolenPackPayout)
+local function myPayout(part: Instance, ore: number, stage: number, value: number): number
+	if part:GetAttribute("OwnerUserId") == player.UserId then
+		return value
+	end
+	local function lvl(id: string): number
+		local v = player:GetAttribute("Lvl_" .. id)
+		return if typeof(v) == "number" then v else 0
+	end
+	local rebirths = player:GetAttribute("Rebirths")
+	return Config.StolenPackPayout(ore, stage, lvl("belt"), lvl("width"), if typeof(rebirths) == "number" then rebirths else 0)
+end
+
+local function lootLabel(part: Instance): string?
+	local ore, stage, value = part:GetAttribute("Ore"), part:GetAttribute("Stage"), part:GetAttribute("Value")
+	if typeof(ore) ~= "number" or typeof(stage) ~= "number" or typeof(value) ~= "number" then
+		return nil
+	end
+	return Config.OreStageOf(stage).OreName .. " · $" .. Config.FormatMoney(myPayout(part, ore, stage, value))
+end
+
 -- Подсказка Steal стоит неподвижно у ленты; пока она видна, подписываем пачку, которую снимет сервер
--- (ближайшая к игроку пачка этого участка)
+-- (ближайшая к игроку пачка этого участка) и сколько за неё получу я
 local function labelStealPrompt(prompt: ProximityPrompt)
 	local plot: Instance? = prompt:FindFirstAncestorWhichIsA("Model")
 	while plot and plot.Parent ~= workspace:FindFirstChild("Plots") do
@@ -127,12 +149,12 @@ local function labelStealPrompt(prompt: ProximityPrompt)
 		if root and root:IsA("BasePart") then
 			local best = Config.Theft.StealDistance + 4
 			for _, p in ore:GetChildren() do
-				local value, stage = p:GetAttribute("Value"), p:GetAttribute("Stage")
-				if p:IsA("BasePart") and typeof(value) == "number" and typeof(stage) == "number" then
+				if p:IsA("BasePart") then
 					local d = (p.Position - root.Position).Magnitude
-					if d <= best then
+					local label = if d <= best then lootLabel(p) else nil
+					if label then
 						best = d
-						text = Config.OreStageOf(stage).OreName .. " · $" .. Config.FormatMoney(value)
+						text = label
 					end
 				end
 			end
@@ -291,6 +313,9 @@ function TheftFx.Start()
 	ProximityPromptService.PromptShown:Connect(function(prompt)
 		if prompt.Name == "StealPrompt" then
 			task.spawn(labelStealPrompt, prompt)
+		elseif prompt.Name == "PickUpPrompt" and prompt.Parent then
+			-- Сервер подписал цену для хозяина; чужому показываем его выплату
+			prompt.ObjectText = lootLabel(prompt.Parent) or prompt.ObjectText
 		end
 	end)
 
