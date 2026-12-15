@@ -439,7 +439,8 @@ local function updateLoadPrompt(plot: Model, s: CarState)
 	end
 end
 
-local function recallCar(plot: Model, player: Player)
+-- Вызов машины в гараж хозяином: подсказка у гаража и кнопка Car на экране (HudService)
+function CarService.Recall(plot: Model, player: Player)
 	if PlotManager.GetOwner(plot) ~= player then
 		return
 	end
@@ -489,7 +490,7 @@ function CarService.Init()
 			prompt.MaxActivationDistance = 10
 			prompt.RequiresLineOfSight = false
 			prompt.Triggered:Connect(function(player)
-				recallCar(plot, player)
+				CarService.Recall(plot, player)
 			end)
 			prompt.Parent = spawn
 		end

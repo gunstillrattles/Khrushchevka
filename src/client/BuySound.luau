@@ -12,6 +12,7 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("EconomyConfig"))
+local Settings = require(script.Parent.Settings)
 
 local player = Players.LocalPlayer
 local S = Config.BuySound
@@ -73,7 +74,7 @@ local function play()
 	local audio = Instance.new("AudioPlayer")
 	audio.Name = "BuySound"
 	audio.Asset = S.Asset
-	audio.Volume = math.min(S.BaseVolume + S.VolumeStep * step, S.MaxVolume)
+	audio.Volume = math.min(S.BaseVolume + S.VolumeStep * step, S.MaxVolume) * Settings.Volume
 	audio.PlaybackSpeed = math.min(1 + S.SpeedStep * step, S.MaxSpeed)
 
 	local wire = Instance.new("Wire")

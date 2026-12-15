@@ -10,11 +10,16 @@
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Settings = require(script.Parent.Settings)
+
 local ANIMATE_DISTANCE = 220 -- дальше этого от камеры станции не анимируем
 local HIT_COOLDOWN = 0.35 -- не чаще одного удара за столько секунд на станцию
 local PUFF_COUNT = 6
 
 local lastHit: { [Instance]: number } = {}
+local hitVolume: { [Sound]: number } = {} -- громкость из модели, до настройки Sound
+-- Постоянные эффекты станций (вода, пар, дым), которые настройка Effects включает и выключает
+local emitters: { [ParticleEmitter]: boolean } = {}
 
 type Spinner = { Base: CFrame, Axis: Vector3, Speed: number }
 type RamPart = { Base: CFrame, Folder: Instance }
@@ -87,8 +92,14 @@ local function onStage(pack: BasePart)
 	lastHit[station] = now
 	for _, d in fx:GetDescendants() do
 		if d:IsA("Sound") and d.Name == "Hit" then
+			local base = hitVolume[d]
+			if not base then
+				base = d.Volume
+				hitVolume[d] = base
+			end
+			d.Volume = base * Settings.Volume
 			d:Play()
-		elseif d:IsA("ParticleEmitter") and d.Name == "Puff" then
+		elseif d:IsA("ParticleEmitter") and d.Name == "Puff" and Settings.Effects then
 			d:Emit(PUFF_COUNT)
 		end
 	end
@@ -110,6 +121,21 @@ local StationFx = {}
 function StationFx.Start()
 	local plots = Workspace:WaitForChild("Plots")
 	local function onAdded(d: Instance)
+		if d:IsA("ParticleEmitter") then
+			if d.Enabled then -- Puff выключен в модели, его выпускает только onStage
+				emitters[d] = true
+				d.Enabled = Settings.Effects
+				d.Destroying:Once(function()
+					emitters[d] = nil
+				end)
+			end
+			return
+		elseif d:IsA("Sound") then
+			d.Destroying:Once(function()
+				hitVolume[d] = nil
+			end)
+			return
+		end
 		if d:IsA("BasePart") then
 			if d.Name == "OrePack" then
 				watchPack(d)
@@ -125,6 +151,11 @@ function StationFx.Start()
 		end
 	end
 	plots.DescendantAdded:Connect(onAdded)
+	Settings.OnChanged(function()
+		for emitter in emitters do
+			emitter.Enabled = Settings.Effects
+		end
+	end)
 	for _, d in plots:GetDescendants() do
 		onAdded(d)
 	end

@@ -484,6 +484,11 @@ function TheftService.OnPlayerRemoving(player: Player)
 	lost[player] = nil
 end
 
+-- Несёт руду в руках (краденую или свою поднятую)
+function TheftService.IsCarrying(player: Player): boolean
+	return carrying[player] ~= nil
+end
+
 -- Оглушён метлой: не может брать руду и садиться в чужую машину
 function TheftService.IsStunned(player: Player): boolean
 	return (stunnedUntil[player] or 0) > os.clock()

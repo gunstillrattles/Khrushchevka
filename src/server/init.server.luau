@@ -21,6 +21,7 @@ local CarTheftService = require(script.CarTheftService)
 local FenceService = require(script.FenceService)
 local TempoLog = require(script.TempoLog)
 local GateService = require(script.GateService)
+local HudService = require(script.HudService)
 
 Collision.Setup()
 BunkerService.Init()
@@ -37,6 +38,7 @@ CarTheftService.Init()
 FenceService.Init()
 TempoLog.Init()
 GateService.Init()
+HudService.Init()
 
 -- Покупки, которые меняют не только формулы, но и объекты на участке
 UpgradeService.OnPurchased(function(plot, _player, id, _level)
@@ -88,6 +90,7 @@ local function onPlayerRemoving(player: Player)
 	FenceService.OnPlayerRemoving(player)
 	OverdriveService.OnPlayerRemoving(player)
 	TempoLog.OnPlayerRemoving(player)
+	HudService.OnPlayerRemoving(player)
 	PlayerData.OnPlayerRemoving(player)
 end
 

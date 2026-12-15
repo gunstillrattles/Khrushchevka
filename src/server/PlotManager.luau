@@ -50,6 +50,14 @@ local function teleportToPlot(player: Player, character: Model)
 	end
 end
 
+-- Телепорт хозяина на Spawn своего участка (кнопка Home; можно ли — проверяет HudService)
+function PlotManager.TeleportHome(player: Player)
+	local character = player.Character
+	if character then
+		teleportToPlot(player, character)
+	end
+end
+
 -- Выдать участок. Возвращает участок или nil, если свободных нет.
 function PlotManager.OnPlayerAdded(player: Player): Model?
 	local free: Model? = nil

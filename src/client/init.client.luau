@@ -6,6 +6,7 @@ local BeltFx = require(script.BeltFx)
 local BuySound = require(script.BuySound)
 local CarController = require(script.CarController)
 local FenceFx = require(script.FenceFx)
+local Hud = require(script.Hud)
 local RhythmRing = require(script.RhythmRing)
 local StationFx = require(script.StationFx)
 local TheftFx = require(script.TheftFx)
@@ -17,3 +18,4 @@ task.spawn(StationFx.Start) -- ждёт Workspace.Plots, не держит ос�
 task.spawn(BeltFx.Start)
 task.spawn(TheftFx.Start)
 task.spawn(FenceFx.Start)
+task.spawn(Hud.Start) -- ждёт Remotes от сервера
