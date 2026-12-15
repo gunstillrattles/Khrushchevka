@@ -9,6 +9,7 @@ export type Upgrade = {
 	MaxLevel: number,
 	LevelNames: { string }?, -- имя того, что даёт каждый уровень (кнопка показывает следующий)
 	Category: string?, -- цвет кнопки: "Farm" (по умолчанию) | "Defense" | "Decor", см. ButtonColors
+	Prices: { number }?, -- фиксированные цены уровней при R = 0 (Хрущёвка); если есть — вместо BaseCost × Growth
 }
 
 -- Стадия руды на ленте: вид пачки после станции обогащения
@@ -50,7 +51,7 @@ Config.Upgrades = {
 
 -- Цвет кнопки по категории апгрейда (красит код, решение 2026-12-10):
 -- зелёные — влияют на фарм, синие — защита, красные — декор.
--- Все 14 апгрейдов производства — Farm; кнопки Забора/Охраны (Defense) и Ремонта (Decor) — блок 3B.
+-- Все 14 апгрейдов производства — Farm; Забор, Охрана и столбы — Defense; Ремонт (Decor) — позже.
 Config.ButtonColors = {
 	Farm = Color3.fromRGB(60, 170, 80),
 	Defense = Color3.fromRGB(50, 120, 230),
@@ -86,7 +87,7 @@ for i, st in Config.Stations do
 	(Config.Upgrades.wash.LevelNames :: { string })[i] = st.Name
 end
 
--- Раздел 3: Хрущёвка, фиксированные цены этапов при R = 0 (пока не используется)
+-- Раздел 3: Хрущёвка, фиксированные цены этапов при R = 0
 Config.House = {
 	-- 3.1 разделён на две линейки (решение от 2026-12-04), итого те же $51 950:
 	-- Забор: дерево → металл (прутья режут ножницами) → бетон (только взлом калитки) → лазеры
@@ -95,6 +96,47 @@ Config.House = {
 	Guard = { 150, 1500, 13000 }, -- итого $14 650
 	Cosmetic = { 25, 120, 370, 1100, 3200, 8800, 23000, 42500 }, -- 3.2, итого $79 115
 } :: { [string]: { number } }
+
+-- Кнопки защиты двора (блок C): цены уровней — из Config.House, синие кнопки
+Config.Upgrades.fence = {
+	Name = "Yard Fence",
+	BaseCost = Config.House.Fence[1],
+	Growth = 1,
+	MaxLevel = 4,
+	Prices = Config.House.Fence,
+	LevelNames = { "Wooden Fence", "Metal Fence", "Concrete Wall", "Laser Wall" },
+	Category = "Defense",
+}
+-- Охрана: пока продаётся только 1-й этап (ворота на въезд). Пёс и бабка-консьерж — следующие блоки,
+-- тогда MaxLevel = 3.
+Config.Upgrades.guard = {
+	Name = "Yard Guard",
+	BaseCost = Config.House.Guard[1],
+	Growth = 1,
+	MaxLevel = 1,
+	Prices = Config.House.Guard,
+	LevelNames = { "Padlocked Gate", "Guard Dog", "Concierge Granny" },
+	Category = "Defense",
+}
+
+-- Забор двора (блок C): как его ломают и чинят. Цены уровней — Config.House.Fence.
+--   1 дерево: вор выламывает секцию (держать E) или машина пробивает с разгона — пролом, машина проедет;
+--   2 металл: вор режет дыру ножницами (стоять на месте) — пешком пролезть, машина не проедет;
+--   3 бетон: не ломается, только взлом калитки;
+--   4 лазеры: чужак во дворе (не через взломанную калитку) улетает на площадь у кучи; взлом дольше, хозяину тревога.
+Config.Fence = {
+	BreakHold = 2.5, -- секунд держать E, чтобы выломать деревянную секцию
+	CutHold = 5, -- секунд резать металлическую секцию ножницами, не сходя с места
+	CutRange = 6, -- studs от игрока до секции, чтобы начать резать
+	CutMoveLimit = 2, -- сдвинулся дальше, чем на столько studs, — резка сорвалась
+	PickHold = 8, -- секунд взлома калитки (уровни 1–3)
+	LaserPickHold = 15, -- секунд взлома калитки у лазерного забора
+	PickOpenTime = 10, -- секунд калитка стоит открытой после взлома
+	CarBreakSpeed = 12, -- studs/s: машина быстрее этого пробивает деревянную секцию
+	RepairTime = 60, -- через столько секунд пролом / дыра чинится сам
+	RepairCostShare = 0.25, -- починить сразу: доля цены текущего уровня забора за секцию (× 10^R)
+	GuardGateRange = 16, -- studs от машины хозяина (он за рулём) до ворот, чтобы ворота открылись
+}
 
 -- Раздел 2.3: вместимость Бункера излишков по уровню 0..5 (руда, счётчик)
 Config.BunkerCapacityByLevel = { 30, 60, 120, 200, 350, 600 }
@@ -222,6 +264,9 @@ Config.Tech = {
 function Config.Cost(id: string, nextLevel: number, rebirths: number): number
 	local u = Config.Upgrades[id]
 	assert(u, "Неизвестный апгрейд: " .. id)
+	if u.Prices then
+		return u.Prices[nextLevel] * Config.RebirthMult ^ rebirths
+	end
 	return math.floor(u.BaseCost * u.Growth ^ (nextLevel - 1)) * Config.RebirthMult ^ rebirths
 end
 

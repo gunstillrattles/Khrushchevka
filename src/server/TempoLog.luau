@@ -16,7 +16,7 @@ local TheftService = require(script.Parent.TheftService)
 local TempoLog = {}
 
 -- Порядок вывода уровней
-local ORDER = { "pick", "metro", "crew", "hammer", "drill", "belt", "width", "flywheel", "wash", "hopper", "bunker", "car", "engine", "loader", "bollards" }
+local ORDER = { "pick", "metro", "crew", "hammer", "drill", "belt", "width", "flywheel", "wash", "hopper", "bunker", "car", "engine", "loader", "bollards", "fence", "guard" }
 
 local lastEarned: { [Player]: number } = {}
 

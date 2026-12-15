@@ -7,6 +7,8 @@
 -- Подсказка висит у свободного края створки. Сервер крутит Hinge твином, створка едет за ним.
 -- Открывается от игрока (как толкнуть дверь).
 -- Атрибут модели Open = true/false.
+-- Кто может открыть, решает правило SetAccessCheck (по умолчанию все; FenceService пускает к калитке
+-- участка только хозяина, тех, кто во дворе, и взломавшего). Open / Close — открыть и закрыть из кода.
 
 local CollectionService = game:GetService("CollectionService")
 local TweenService = game:GetService("TweenService")
@@ -27,6 +29,9 @@ type GateState = {
 }
 
 local gates: { [Model]: GateState } = {}
+local canUse: (gate: Model, player: Player) -> boolean = function()
+	return true
+end
 
 -- В какую сторону открыть: свободный край должен уйти от игрока
 local function swingSign(state: GateState, playerPos: Vector3): number
@@ -84,6 +89,7 @@ local function setupGate(gate: Instance)
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 8
 	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("ShowDistance", prompt.MaxActivationDistance) -- клиент прячет подсказку дистанцией 0
 	prompt.Parent = att
 
 	local state: GateState = {
@@ -104,7 +110,7 @@ local function setupGate(gate: Instance)
 		end
 		state.LastAt = now
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if not (root and root:IsA("BasePart")) then
+		if not (root and root:IsA("BasePart")) or not canUse(gate, player) then
 			return
 		end
 		local open = not gate:GetAttribute("Open")
@@ -114,6 +120,26 @@ local function setupGate(gate: Instance)
 	gate.Destroying:Connect(function()
 		gates[gate] = nil
 	end)
+end
+
+-- Правило доступа: fn(калитка, игрок) → можно ли открыть / закрыть
+function GateService.SetAccessCheck(fn: (gate: Model, player: Player) -> boolean)
+	canUse = fn
+end
+
+-- Открыть калитку от точки fromPos (створка уходит от неё)
+function GateService.Open(gate: Model, fromPos: Vector3)
+	local state = gates[gate]
+	if state and not gate:GetAttribute("Open") then
+		setOpen(gate, state, true, swingSign(state, fromPos))
+	end
+end
+
+function GateService.Close(gate: Model)
+	local state = gates[gate]
+	if state and gate:GetAttribute("Open") then
+		setOpen(gate, state, false, 1)
+	end
 end
 
 function GateService.Init()

@@ -8,6 +8,7 @@
 --  * Угон машины (B8): у чужой машины подсказка F называется Steal car и видна, только пока в багажнике
 --    есть руда; хозяин видит угнанную машину красным контуром сквозь стены (атрибут StolenBy) и надпись
 --    CAR THIEF!; вор — куда ехать; довёз — «+N coal» (атрибуты CarLootOre / CarLootSeq).
+--  * Надписи сервера (забор сломан, калитку взломали, лазеры): атрибуты игрока AlertText / AlertSeq.
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -310,6 +311,12 @@ function TheftFx.Start()
 
 	player:GetAttributeChangedSignal("DepositSeq"):Connect(popDeposit)
 	player:GetAttributeChangedSignal("CarLootSeq"):Connect(popCarLoot)
+	player:GetAttributeChangedSignal("AlertSeq"):Connect(function()
+		local text = player:GetAttribute("AlertText")
+		if typeof(text) == "string" then
+			showBanner(text)
+		end
+	end)
 	ProximityPromptService.PromptShown:Connect(function(prompt)
 		if prompt.Name == "StealPrompt" then
 			task.spawn(labelStealPrompt, prompt)

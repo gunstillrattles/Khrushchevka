@@ -5,6 +5,7 @@
 local BeltFx = require(script.BeltFx)
 local BuySound = require(script.BuySound)
 local CarController = require(script.CarController)
+local FenceFx = require(script.FenceFx)
 local RhythmRing = require(script.RhythmRing)
 local StationFx = require(script.StationFx)
 local TheftFx = require(script.TheftFx)
@@ -15,3 +16,4 @@ BuySound.Start()
 task.spawn(StationFx.Start) -- ждёт Workspace.Plots, не держит остальной запуск
 task.spawn(BeltFx.Start)
 task.spawn(TheftFx.Start)
+task.spawn(FenceFx.Start)
