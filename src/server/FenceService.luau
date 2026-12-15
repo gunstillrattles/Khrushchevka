@@ -6,7 +6,7 @@
 --   FenceGateSpot  Part — проём калитки (ширина по X, низ на земле)
 --   DrivewaySpot   Part — въезд для машины (ширина по X, низ на земле; LookVector смотрит во двор)
 --   YardZone/      Part — объём двора (любая точка внутри любой детали = «во дворе»)
--- Модели билдера — ServerStorage.Fences.LevelN.{Section, SectionB?, Hole?, Gate} и Fences.DrivewayGate:
+-- Модели билдера — ServerStorage.Fences.LevelN.{Section, SectionB?, Hole?, Gate, DrivewayGate}; Fences.DrivewayGate — запасные ворота:
 --   Section/Hole: PrimaryPart Root (низ на земле, длина по X, атрибут Length), детали Collider — твёрдые;
 --   Gate: PrimaryPart Hinge (ось петель, низ на земле), створка Door уходит в −X (атрибут Width);
 --   DrivewayGate: Root, оси HingeL/HingeR (заякорены), створки LeafL/LeafR приварены к осям.
@@ -552,7 +552,8 @@ end
 
 local function buildDriveway(st: PlotState)
 	local spot = st.DrivewaySpot
-	local t = template(0, "DrivewayGate")
+	-- Ворота того же вида, что забор; забора ещё нет — деревянные
+	local t = template(math.max(st.Level, 1), "DrivewayGate") or template(0, "DrivewayGate")
 	if st.Guard < 1 or not (spot and t) then
 		return
 	end

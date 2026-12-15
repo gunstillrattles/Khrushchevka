@@ -17,6 +17,7 @@ local CarService = require(script.CarService)
 local HeapService = require(script.HeapService)
 local TheftService = require(script.TheftService)
 local BollardService = require(script.BollardService)
+local CombatService = require(script.CombatService)
 local CarTheftService = require(script.CarTheftService)
 local FenceService = require(script.FenceService)
 local TempoLog = require(script.TempoLog)
@@ -24,6 +25,7 @@ local GateService = require(script.GateService)
 local HudService = require(script.HudService)
 
 Collision.Setup()
+HudService.Init() -- до CombatService: создаёт папку Remotes
 BunkerService.Init()
 OverdriveService.Init()
 BeltService.Init()
@@ -33,21 +35,23 @@ UpgradeService.Init()
 CarService.Init()
 HeapService.Init()
 TheftService.Init()
+CombatService.Init()
 BollardService.Init()
 CarTheftService.Init()
 FenceService.Init()
 TempoLog.Init()
 GateService.Init()
-HudService.Init()
 
 -- Покупки, которые меняют не только формулы, но и объекты на участке
-UpgradeService.OnPurchased(function(plot, _player, id, _level)
+UpgradeService.OnPurchased(function(plot, player, id, _level)
 	if id == "wash" then
 		StationService.Refresh(plot)
 	elseif id == "bunker" then
 		BunkerService.Refresh(plot)
 	elseif id == "car" or id == "engine" or id == "loader" then
 		CarService.ApplyUpgrades(plot)
+	elseif id == "weapon" then
+		CombatService.GiveWeapons(player)
 	elseif id == "bollards" then
 		BollardService.Refresh(plot)
 	elseif id == "fence" or id == "guard" then
@@ -70,6 +74,7 @@ local function onPlayerAdded(player: Player)
 	PlayerData.OnPlayerAdded(player)
 	Collision.WatchPlayer(player)
 	TheftService.OnPlayerAdded(player)
+	CombatService.OnPlayerAdded(player)
 	FenceService.OnPlayerAdded(player)
 	local plot = PlotManager.OnPlayerAdded(player)
 	if plot then
@@ -87,6 +92,7 @@ local function onPlayerRemoving(player: Player)
 		UpgradeService.UnbindOwner(plot)
 	end
 	MiningService.OnPlayerRemoving(player)
+	CombatService.OnPlayerRemoving(player)
 	FenceService.OnPlayerRemoving(player)
 	OverdriveService.OnPlayerRemoving(player)
 	TempoLog.OnPlayerRemoving(player)

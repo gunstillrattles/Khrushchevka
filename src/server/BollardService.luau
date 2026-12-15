@@ -10,6 +10,7 @@
 -- подняты, пока машина участка угнана (CarTheftService вызывает Refresh). Столб, в котором стоит машина,
 -- ждёт, пока она отъедет, — иначе он подбросит машину.
 -- Модель столба — ServerStorage.Bollard (BasePart, высота по Y); если её нет — жёлто-чёрная заглушка.
+-- ServerStorage.BollardBase — основание в земле, всегда на месте (необязательно).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -24,6 +25,7 @@ local B = Config.Bollards
 
 type Post = {
 	Part: BasePart,
+	Base: BasePart?, -- основание, не двигается
 	Up: CFrame, -- поднят
 	Down: CFrame, -- опущен (над землёй только верх)
 	Raised: boolean,
@@ -84,6 +86,9 @@ local function clearExit(plot: Model, exit: BasePart)
 	end
 	for _, post in posts do
 		post.Part:Destroy()
+		if post.Base then
+			post.Base:Destroy()
+		end
 	end
 	rows[exit] = nil
 end
@@ -117,7 +122,17 @@ local function buildExit(plot: Model, exit: BasePart)
 			end
 		end
 		part.Parent = folder
-		table.insert(posts, { Part = part, Up = up, Down = down, Raised = false })
+		local baseTemplate = ServerStorage:FindFirstChild("BollardBase")
+		local basePart: BasePart? = nil
+		if baseTemplate and baseTemplate:IsA("BasePart") then
+			local b = baseTemplate:Clone()
+			b.Anchored = true
+			b.CanCollide = false
+			b.CFrame = at * CFrame.new(0, b.Size.Y / 2, 0)
+			b.Parent = folder
+			basePart = b
+		end
+		table.insert(posts, { Part = part, Base = basePart, Up = up, Down = down, Raised = false })
 	end
 	postsOf[plot] = postsOf[plot] or {}
 	;(postsOf[plot] :: { [BasePart]: { Post } })[exit] = posts

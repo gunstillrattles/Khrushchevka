@@ -256,7 +256,7 @@ function Hud.Start()
 	local settings = makeButton(column, "Settings", buttonSize, GREY_BUTTON, "Settings")
 	settings.LayoutOrder = 5
 
-	-- Нижняя строка: над инвентарём (метла)
+	-- Нижняя строка: над инвентарём (оружие)
 	local status = Instance.new("Frame")
 	status.Name = "Status"
 	status.AnchorPoint = Vector2.new(0.5, 1)

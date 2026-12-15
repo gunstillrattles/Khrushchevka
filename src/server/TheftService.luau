@@ -1,5 +1,6 @@
 --!strict
--- TheftService: кража пачек с чужой ленты, переноска, сдача в свой приёмник, метла (план 3B, блок B).
+-- TheftService: кража пачек с чужой ленты, переноска, сдача в свой приёмник (план 3B, блок B).
+-- Оружие и удары — CombatService: любой удар выбивает ношу через TheftService.Drop.
 --
 -- Кража: неподвижные подсказки Steal вдоль ленты (StealPoint каждые STEAL_POINT_STEP studs), по нажатию
 -- снимаем ближайшую к вору пачку. На самих пачках подсказку не вешаем: пачки едут, ближайшая подсказка
@@ -9,8 +10,8 @@
 -- через Tech.OreLifetime удаляет Debris, а нести можно до Theft.CarryTimeout.
 -- Сдача: подсказка Deposit на каждом приёмнике; сервер платит только у своего. Вор получает не цену пачки
 -- хозяина, а Config.StolenPackPayout — по своей цене руды и не больше нескольких секунд своего базового дохода.
--- Метла: хозяин бьёт того, кто несёт руду с его участка, — пачка падает на землю (DroppedOre),
--- поднять её может любой (Pick up), но вор после удара оглушён на Theft.StunAfterHit.
+-- Удар по несущему — пачка падает на землю (DroppedOre), поднять её может любой (Pick up),
+-- но тот, кого ударили, не может брать руду Theft.StunAfterHit секунд.
 -- Срыв (смерть, выход, таймаут, пачка долго лежит) — цена пачки хозяину. Руда не теряется.
 --
 -- Атрибуты: на персонаже несущего CarryingFrom = UserId хозяина руды (клиент TheftFx рисует контур);
@@ -18,13 +19,13 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Shared.EconomyConfig)
 local BeltService = require(script.Parent.BeltService)
 local Collision = require(script.Parent.Collision)
 local PlayerData = require(script.Parent.PlayerData)
 local PlotManager = require(script.Parent.PlotManager)
+local SpeedService = require(script.Parent.SpeedService)
 
 local T = Config.Theft
 
@@ -41,7 +42,6 @@ type Carry = {
 	Loot: Loot,
 	Part: BasePart, -- ноша над головой
 	Humanoid: Humanoid,
-	BaseSpeed: number, -- WalkSpeed до кражи
 	Conns: { RBXScriptConnection },
 }
 
@@ -49,13 +49,9 @@ local TheftService = {}
 
 local carrying: { [Player]: Carry } = {}
 local stunnedUntil: { [Player]: number } = {}
-local lastSwing: { [Player]: number } = {}
 -- Для лога темпа: украдено (сдано чужой руды) и потеряно (свою руду сдали другие)
 local stolen: { [Player]: number } = {}
 local lost: { [Player]: number } = {}
-
--- Удар метлой, когда рядом нет несущего пачку: CarTheftService проверяет угонщиков машины
-local swingHandlers: { (player: Player, root: BasePart) -> boolean } = {}
 
 local carriedFolder: Folder
 local droppedFolder: Folder
@@ -141,7 +137,7 @@ local function endCarry(player: Player): Loot?
 	end
 	c.Part:Destroy()
 	if c.Humanoid.Parent then
-		c.Humanoid.WalkSpeed = c.BaseSpeed
+		SpeedService.Set(c.Humanoid, "Carry", nil)
 	end
 	local character = player.Character
 	if character then
@@ -158,7 +154,7 @@ local function failCarry(player: Player)
 	end
 end
 
--- Выронить ношу на землю рядом с игроком (удар метлой, сел в машину)
+-- Выронить ношу на землю рядом с игроком (удар, сел в машину)
 local function dropCarry(player: Player)
 	local root = rootOf(player)
 	local loot = endCarry(player)
@@ -198,11 +194,10 @@ startCarry = function(player: Player, loot: Loot): boolean
 		Loot = loot,
 		Part = part,
 		Humanoid = humanoid,
-		BaseSpeed = humanoid.WalkSpeed,
 		Conns = {},
 	}
 	carrying[player] = c
-	humanoid.WalkSpeed = c.BaseSpeed * T.CarrySpeedMult
+	SpeedService.Set(humanoid, "Carry", T.CarrySpeedMult)
 	character:SetAttribute("CarryingFrom", loot.OwnerUserId)
 
 	table.insert(c.Conns, humanoid.Died:Connect(function()
@@ -362,124 +357,17 @@ local function onDeposit(plot: Model, collector: BasePart, player: Player)
 end
 
 ------------------------------------------------------------------------------------------
--- Метла
-
-local function makeStubBroom(): Tool
-	local tool = Instance.new("Tool")
-	tool.Name = "Broom"
-
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = Vector3.new(0.3, 0.3, 5) -- черенок вдоль Z, как у классических инструментов
-	handle.Color = Color3.fromRGB(150, 110, 70)
-	handle.Material = Enum.Material.Wood
-	handle.CanCollide = false
-	handle.Massless = true
-	handle.Parent = tool
-
-	local bristles = Instance.new("Part")
-	bristles.Name = "Bristles"
-	bristles.Size = Vector3.new(1.4, 0.4, 1.2)
-	bristles.Color = Color3.fromRGB(200, 170, 90)
-	bristles.Material = Enum.Material.Fabric
-	bristles.CanCollide = false
-	bristles.Massless = true
-	bristles.CFrame = handle.CFrame * CFrame.new(0, 0, -3)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = handle
-	weld.Part1 = bristles
-	weld.Parent = bristles
-	bristles.Parent = tool
-
-	tool.GripPos = Vector3.new(0, 0, 1.5)
-	return tool
-end
-
-local function makeBroom(): Tool
-	local tools = ServerStorage:FindFirstChild("Tools")
-	local template = tools and tools:FindFirstChild("Broom")
-	local tool = if template and template:IsA("Tool") then template:Clone() else makeStubBroom()
-	tool.Name = "Broom"
-	tool.ToolTip = "Broom: knock stolen coal out of a thief's hands"
-	tool.CanBeDropped = false
-	return tool
-end
-
-local function onSwing(player: Player, tool: Tool)
-	local now = os.clock()
-	if now - (lastSwing[player] or -math.huge) < T.BroomCooldown then
-		return
-	end
-	lastSwing[player] = now
-
-	-- Взмах: стандартный Animate играет анимацию удара по toolanim = "Slash"
-	local anim = Instance.new("StringValue")
-	anim.Name = "toolanim"
-	anim.Value = "Slash"
-	anim.Parent = tool
-
-	local root = rootOf(player)
-	if not root then
-		return
-	end
-	-- Ближайший, кто несёт руду с участка этого игрока
-	local target: Player? = nil
-	local best = T.BroomRange
-	for thief, c in carrying do
-		if thief ~= player and c.Loot.OwnerUserId == player.UserId then
-			local thiefRoot = rootOf(thief)
-			if thiefRoot then
-				local d = (thiefRoot.Position - root.Position).Magnitude
-				if d <= best then
-					best = d
-					target = thief
-				end
-			end
-		end
-	end
-	if target then
-		stunnedUntil[target] = now + T.StunAfterHit
-		dropCarry(target)
-		return
-	end
-	for _, fn in swingHandlers do
-		if fn(player, root) then
-			return
-		end
-	end
-end
-
-local function giveBroom(player: Player)
-	local backpack = player:WaitForChild("Backpack", 10)
-	if not backpack or backpack:FindFirstChild("Broom") then
-		return
-	end
-	local tool = makeBroom()
-	tool.Activated:Connect(function()
-		onSwing(player, tool)
-	end)
-	tool.Parent = backpack
-end
-
-------------------------------------------------------------------------------------------
 
 function TheftService.OnPlayerAdded(player: Player)
-	player.CharacterAdded:Connect(function()
-		giveBroom(player)
-	end)
 	-- Персонаж ушёл без смерти (LoadCharacter и т. п.) — ноша не должна висеть в воздухе
 	player.CharacterRemoving:Connect(function()
 		failCarry(player)
 	end)
-	if player.Character then
-		task.spawn(giveBroom, player)
-	end
 end
 
 function TheftService.OnPlayerRemoving(player: Player)
 	failCarry(player) -- вышел с чужой рудой — цена хозяину
 	stunnedUntil[player] = nil
-	lastSwing[player] = nil
 	stolen[player] = nil
 	lost[player] = nil
 end
@@ -489,7 +377,7 @@ function TheftService.IsCarrying(player: Player): boolean
 	return carrying[player] ~= nil
 end
 
--- Оглушён метлой: не может брать руду и садиться в чужую машину
+-- Оглушён ударом: не может брать руду, садиться в чужую машину, бить и уклоняться
 function TheftService.IsStunned(player: Player): boolean
 	return (stunnedUntil[player] or 0) > os.clock()
 end
@@ -498,9 +386,9 @@ function TheftService.Stun(player: Player)
 	stunnedUntil[player] = os.clock() + T.StunAfterHit
 end
 
--- Удар метлой мимо воров с пачками: fn(бьющий, его HumanoidRootPart) → true, если удар попал
-function TheftService.OnSwing(fn: (player: Player, root: BasePart) -> boolean)
-	table.insert(swingHandlers, fn)
+-- Выбить ношу на землю (удар оружием)
+function TheftService.Drop(player: Player)
+	dropCarry(player)
 end
 
 -- Учесть кражу в логе темпа: вор получил gained $ (по своей экономике),

@@ -1,0 +1,22 @@
+# Blender 5.3.1 MTL File: 'KhrushevkaPlace3.blend'
+# www.blender.org
+
+newmtl Metal.004
+Ns 939.408264
+Ka 1.000000 1.000000 1.000000
+Kd 0.800000 0.800000 0.800000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 3
+
+newmtl MetalFencePng.001
+Ns 810.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+illum 3
+map_Kd D:/RobloxProject/metal_fence2.png
+map_d D:/RobloxProject/metal_fence2.png

@@ -10,7 +10,7 @@
 --
 -- Контрплей хозяина:
 --  * вызов в гараж (Call car) — для угнанной машины с задержкой Theft.RecallDelay, таймер на табличке;
---  * метла: удар по водителю в пределах Theft.BroomRange — вор высажен и оглушён, машина стоит на месте;
+--  * удар любым оружием по водителю — вор высажен и оглушён, машина стоит на месте;
 --  * антиугонные столбы на выездах со двора (BollardService) поднимаются, пока машина угнана.
 -- Срыв (вор вышел, умер, ушёл из игры, превысил скорость, не довёз за Theft.CarTheftTimeout) —
 -- машина с грузом возвращается в гараж хозяина.
@@ -22,6 +22,7 @@ local Config = require(ReplicatedStorage.Shared.EconomyConfig)
 local BollardService = require(script.Parent.BollardService)
 local BunkerService = require(script.Parent.BunkerService)
 local CarService = require(script.Parent.CarService)
+local CombatService = require(script.Parent.CombatService)
 local PlayerData = require(script.Parent.PlayerData)
 local PlotManager = require(script.Parent.PlotManager)
 local TheftService = require(script.Parent.TheftService)
@@ -63,7 +64,7 @@ local function endTheft(s: CarState, reason: string)
 	s.Model:SetAttribute("RecallAt", nil)
 	CarService.Eject(s) -- вор остаётся там, где был (если ещё за рулём)
 	if reason ~= "broom" then
-		CarService.ReturnToGarage(s.Plot) -- после удара метлой машина стоит: хозяин садится и уезжает
+		CarService.ReturnToGarage(s.Plot) -- после удара машина стоит: хозяин садится и уезжает
 	end
 	CarService.Refresh(s)
 	BollardService.Refresh(s.Plot)
@@ -102,8 +103,8 @@ local function onRecall(s: CarState): boolean
 	return true
 end
 
--- Метла по водителю угнанной машины
-local function onSwing(player: Player, root: BasePart): boolean
+-- Удар оружием по водителю угнанной машины
+local function onMiss(player: Player, root: BasePart, range: number): boolean
 	for _, s in CarService.GetAll() do
 		local thief = s.Thief
 		if not thief or s.Owner ~= player then
@@ -111,9 +112,9 @@ local function onSwing(player: Player, root: BasePart): boolean
 		end
 		local character = thief.Character
 		local thiefRoot = character and character:FindFirstChild("HumanoidRootPart")
-		if thiefRoot and thiefRoot:IsA("BasePart") and (thiefRoot.Position - root.Position).Magnitude <= T.BroomRange then
-			TheftService.Stun(thief)
-			endTheft(s, "broom")
+		if thiefRoot and thiefRoot:IsA("BasePart") and (thiefRoot.Position - root.Position).Magnitude <= range then
+			endTheft(s, "broom") -- сначала высадить, потом оглушить
+			CombatService.Stun(thief, Config.Theft.StunAfterHit)
 			return true
 		end
 	end
@@ -175,7 +176,7 @@ function CarTheftService.Init()
 	CarService.SetDrivePolicy(canDrive)
 	CarService.OnDriverChanged(onDriverChanged)
 	CarService.SetRecallHandler(onRecall)
-	TheftService.OnSwing(onSwing)
+	CombatService.OnMiss(onMiss)
 	task.spawn(function()
 		while true do
 			task.wait(0.25)

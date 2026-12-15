@@ -20,6 +20,24 @@ export type OreStage = {
 	Scale: number, -- самая длинная сторона модели относительно размера сырой пачки
 }
 
+-- Оружие (блок D)
+export type Weapon = {
+	ToolTip: string,
+	Level: number, -- с какого уровня апгрейда weapon выдаётся (0 — у всех)
+	Damage: number, -- hp за удар (у копящегося удара — самый слабый)
+	DamageFull: number?, -- hp за полностью накопленный удар
+	Lethal: boolean?, -- убивает сразу, Damage не важен
+	Windup: number, -- секунд от клика до удара (у копящегося — не меньше)
+	WindupFull: number?, -- держать клик столько секунд для самого сильного удара
+	Range: number, -- studs
+	Angle: number, -- ширина сектора удара перед собой, градусов
+	Cooldown: number, -- секунд после удара
+	Slow: number?, -- скорость бьющего во время замаха
+	Stun: number?, -- секунд цель не может двигаться
+	Knock: number?, -- скорость отброса, studs/s
+	KnockFull: number?,
+}
+
 local Config = {}
 
 Config.OrePrice = 5 -- $ за 1 руду при R = 0
@@ -92,8 +110,10 @@ Config.House = {
 	-- 3.1 разделён на две линейки (решение от 2026-12-04), итого те же $51 950:
 	-- Забор: дерево → металл (прутья режут ножницами) → бетон (только взлом калитки) → лазеры
 	Fence = { 40, 510, 4750, 32000 }, -- итого $37 300
-	-- Охрана: ворота с амбарным замком → сторожевой пёс → бабка-консьерж
-	Guard = { 150, 1500, 13000 }, -- итого $14 650
+	-- Охрана: ворота с амбарным замком
+	Guard = { 150 },
+	-- Оружие вместо пса и бабки-консьержа (решение от 2026-12-15): бита → качерга, цены те же
+	Weapon = { 1500, 13000 }, -- вместе с Guard $14 650
 	Cosmetic = { 25, 120, 370, 1100, 3200, 8800, 23000, 42500 }, -- 3.2, итого $79 115
 } :: { [string]: { number } }
 
@@ -107,15 +127,24 @@ Config.Upgrades.fence = {
 	LevelNames = { "Wooden Fence", "Metal Fence", "Concrete Wall", "Laser Wall" },
 	Category = "Defense",
 }
--- Охрана: пока продаётся только 1-й этап (ворота на въезд). Пёс и бабка-консьерж — следующие блоки,
--- тогда MaxLevel = 3.
+-- Охрана: ворота на въезд
 Config.Upgrades.guard = {
 	Name = "Yard Guard",
 	BaseCost = Config.House.Guard[1],
 	Growth = 1,
 	MaxLevel = 1,
 	Prices = Config.House.Guard,
-	LevelNames = { "Padlocked Gate", "Guard Dog", "Concierge Granny" },
+	LevelNames = { "Padlocked Gate" },
+	Category = "Defense",
+}
+-- Оружие: метла есть у всех, бита и качерга покупаются (бита остаётся и после покупки качерги)
+Config.Upgrades.weapon = {
+	Name = "Weapons",
+	BaseCost = Config.House.Weapon[1],
+	Growth = 1,
+	MaxLevel = 2,
+	Prices = Config.House.Weapon,
+	LevelNames = { "Wooden Bat", "Fire Poker" },
 	Category = "Defense",
 }
 
@@ -206,16 +235,14 @@ Config.Overdrive = {
 	LeverMaxDistance = 12, -- с какого расстояния можно крутить рычаг, studs
 }
 
--- Кража с ленты, переноска, метла (план 3B, блок B)
+-- Кража с ленты и переноска (план 3B, блок B)
 Config.Theft = {
 	StealHold = 0.6, -- секунд держать E, чтобы снять пачку (и поднять упавшую)
 	StealDistance = 10, -- studs до пачки
 	CarrySpeedMult = 0.6, -- вор с пачкой идёт медленнее
 	CarryTimeout = 60, -- не донёс за столько секунд — деньги хозяину
 	DepositDistance = 12, -- studs до своего приёмника
-	BroomRange = 7, -- studs до вора
-	BroomCooldown = 0.8, -- секунд между ударами метлой
-	StunAfterHit = 2, -- секунд вор не может подобрать руду после удара
+	StunAfterHit = 2, -- секунд после удара нельзя брать руду
 	DropLifetime = 30, -- столько лежит выбитая пачка, потом деньги хозяину
 	-- Доход от кражи считается от базового дохода вора, а не от цены пачки хозяина (решение 2026-12-11):
 	-- иначе друг с перерождениями (цена руды ×10 за каждое) мог «дать украсть» себе огромную сумму.
@@ -226,6 +253,70 @@ Config.Theft = {
 	StolenCarSpeedMult = 0.5, -- угнанная машина едет медленнее (и античит считает по этой скорости)
 	RecallDelay = 10, -- секунд от вызова в гараж до возврата угнанной машины
 	CarTheftTimeout = 90, -- не довёз до своей LoadingZone за столько секунд — машина возвращается хозяину
+}
+
+-- Оружие (блок D, решение от 2026-12-15). Ключ — имя инструмента и модели в ServerStorage.Tools.
+Config.Weapons = {
+	Broom = {
+		ToolTip = "Broom: light damage, stuns",
+		Level = 0,
+		Damage = 15,
+		Windup = 0.25,
+		Range = 7,
+		Angle = 120,
+		Cooldown = 0.8,
+		Stun = 1.5,
+	},
+	Bat = {
+		ToolTip = "Bat: hold to charge, sends them flying",
+		Level = 1,
+		Damage = 25,
+		DamageFull = 50,
+		Windup = 0.35,
+		WindupFull = 1.1,
+		Range = 7.5,
+		Angle = 110,
+		Cooldown = 1.4,
+		Slow = 0.8,
+		Stun = 1.1, -- столько цель летит и лежит
+		Knock = 40,
+		KnockFull = 70,
+	},
+	Poker = {
+		ToolTip = "Fire Poker: one hit, slow swing",
+		Level = 2,
+		Damage = 100,
+		Lethal = true,
+		Windup = 1.3,
+		Range = 8,
+		Angle = 70,
+		Cooldown = 2.5,
+		Slow = 0.5,
+	},
+} :: { [string]: Weapon }
+Config.WeaponOrder = { "Broom", "Bat", "Poker" } -- порядок в инвентаре
+
+Config.Combat = {
+	SpawnProtection = 5, -- секунд защиты после появления (напал сам — кончилась)
+	StunImmunity = 3, -- секунд после оглушения нельзя оглушить снова (урон проходит)
+	SwingTime = 0.12, -- секунд от отпущенного клика до удара (сам взмах)
+	MaxChargeHold = 1.5, -- столько можно держать накопленный удар, потом бьёт сам
+	MaxHeight = 6, -- studs по высоте, дальше не достать
+	KnockUp = 35, -- скорость отброса вверх, studs/s
+	KnockTime = 0.15, -- секунд разгоняем цель, дальше летит сама
+	-- Уклонение: рывок, во время которого удар не попадает
+	DodgeTime = 0.4, -- секунд неуязвимости
+	DodgeDash = 0.22, -- секунд рывка
+	DodgeSpeed = 60, -- studs/s в рывке (≈ 13 studs)
+	DodgeCooldown = 2,
+	DodgeCooldownCarry = 5, -- с рудой реже: иначе рывками краденое носят быстрее, чем пешком
+}
+
+Config.CombatSound = {
+	Swing = "rbxassetid://9120972321", -- Wood Whoosh (Pro Sound Effects)
+	Hit = "rbxassetid://9113500863", -- Body Hit (Pro Sound Effects)
+	PokerHit = "rbxassetid://9113500744",
+	Volume = 0.8,
 }
 
 -- Антиугонные столбы (B9): ряд столбов поперёк каждого выезда со двора (детали в папке участка Exits,
